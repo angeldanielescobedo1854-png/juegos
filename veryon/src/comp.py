@@ -88,11 +88,11 @@ def line(txt, name, size, trk, cx, base, t, tout, stag=.028, rise=.95, align='c'
     top, bot = int(base-cap*1.42), int(base+cap*.10); a[:max(0, top)] = 0; a[max(0, bot):] = 0; return a, (x0, x0+w)
 T_ = lambda f: f/24.
 def block(f):
-    if 79 <= f < 144: return [('THE FUTURE', 2900, 690), ('IS NOT WAITING.', 2900, 1000)], 82, 138, .55
-    if 238 <= f < 288: return [('DESIGNED TO', 2960, 590), ('BE DIFFERENT.', 2960, 975)], 242, 283, .11
-    if 366 <= f < 401: return [('SILENT', 1700, 1470), ('POWER.', 1700, 1890)], 368, 396, .62
-    if 401 <= f < 446: return [('UNLIMITED', 2900, 640), ('PRESENCE.', 2900, 1080)], 404, 438, .09
-    if 556 <= f < 650: return [('THERE ARE', 2350, 560), ('NO LIMITS.', 2350, 915)], 560, 637, .50
+    if 79 <= f < 144: return [('EL FUTURO', 2900, 650), ('NO ESPERA.', 2900, 1030)], 82, 138, .55
+    if 238 <= f < 288: return [('DISEÑADO PARA', 2960, 590), ('SER DIFERENTE.', 2960, 955)], 242, 283, .11
+    if 366 <= f < 401: return [('POTENCIA', 1700, 1580), ('SILENCIOSA.', 1700, 1880)], 368, 396, .62
+    if 401 <= f < 446: return [('PRESENCIA', 2900, 640), ('SIN LÍMITES.', 2900, 1080)], 404, 438, .09
+    if 556 <= f < 650: return [('NO HAY', 2350, 560), ('LÍMITES.', 2350, 1060)], 560, 637, .50
 def house_lights(x, f, car):
     """the set dims behind a title, the car does not"""
     B = block(f)
@@ -104,7 +104,7 @@ def titles(img, f, car):
         L, f0, f1, dim = B; t = T_(f-f0); m = None if car is None else np.clip(car, 0, 1)
         cov = np.zeros((H, W), np.float32); z = 1+.018*max(0, t)
         for i, (tx, w, y) in enumerate(L):
-            s = fit(tx, 'ExpandedBlack', w, -.012); left = tx in ('SILENT', 'POWER.'); a, _ = line(tx, 'ExpandedBlack', s, -.012, 2020 if left else W/2, y, t-.10*i, T_(f1-f0), align='l' if left else 'c')
+            s = fit(tx, 'ExpandedBlack', w, -.012); left = tx in ('POTENCIA', 'SILENCIOSA.'); a, _ = line(tx, 'ExpandedBlack', s, -.012, 2020 if left else W/2, y, t-.10*i, T_(f1-f0), align='l' if left else 'c')
             cov = np.maximum(cov, a)
         cov = cv2.warpAffine(cov, np.float32([[z, 0, (1-z)*W/2], [0, z, (1-z)*(L[0][2]-100)]]), (W, H), flags=cv2.INTER_LINEAR)
         sh = cv2.resize(cv2.GaussianBlur(cv2.resize(cov, (W//8, H//8), interpolation=cv2.INTER_AREA), (0, 0), 14), (W, H)); bg = img*(1-.58*sh[..., None]*(1 if m is None else (1-m[..., None])))
@@ -127,7 +127,7 @@ def titles(img, f, car):
         g = np.exp(-((np.arange(W)-lerp(200, W, np.clip((t-.2)/1.3, 0, 1)))/260.)**2)+.9*np.exp(-((np.arange(W)-lerp(200, W, np.clip((T_(f-790))/.9, 0, 1)))/300.)**2)*(f >= 790); yg = np.linspace(1.06, .98, H)[:, None, None]
         col = np.array([.90, .905, .92])[None, None]*np.clip(.80+.24*g[None, :, None], 0, 1.09)*yg; tg = np.zeros((H, W), np.float32)
         if f >= 740:
-            u = T_(f-742); s2 = fit('BEYOND THE LIMITS.', 'ExpandedBold', 2760, .10); a, _ = line('BEYOND THE LIMITS.', 'ExpandedBold', s2, .10, W/2+s2*.05, 1992, u, 0, stag=.022); tg = a
+            u = T_(f-742); s2 = fit('MÁS ALLÁ DE LOS LÍMITES.', 'ExpandedBold', 2760, .10); a, _ = line('MÁS ALLÁ DE LOS LÍMITES.', 'ExpandedBold', s2, .10, W/2+s2*.05, 1992, u, 0, stag=.022); tg = a
         k = 1-out; gl_ = cv2.resize(cv2.GaussianBlur(cv2.resize(acc, (W//8, H//8), interpolation=cv2.INTER_AREA), (0, 0), 9), (W, H)); hit = 1+1.6*math.exp(-max(0, f-792)/7.)*(f >= 792)
         img = img*k; img = img*(1-cov[..., None]*k)+col*cov[..., None]*k; img = img*(1-acc[..., None]*k)+np.array([1., .43, .06])*acc[..., None]*k+np.array([1., .36, .05])*gl_[..., None]*.55*k*hit
         return img*(1-tg[..., None]*k)+np.array([.86, .87, .89])*tg[..., None]*k
