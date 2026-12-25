@@ -121,8 +121,8 @@ for a, b, st in ((5, 9.7, .5), (12, 17, .5), (23, 25.4, .5)):
     for k in np.arange(a, b, st): m = (t >= k) & (t < k + st); duck[m] = np.minimum(duck[m], .28 + .72 * np.minimum(1, (t[m] - k) / .22) ** 1.4)
 bus['mus'] *= duck[:, None]; bus['bas'] *= (.35 + .65 * duck)[:, None]
 L = int(2.4 * SR); ir = rng.normal(size=(L, 2)) * np.exp(-np.arange(L) / SR * 2.9)[:, None]; ir = filt(filt(ir, 7000), 250, 'high'); ir /= np.sqrt((ir ** 2).sum(0)); rv = np.stack([fftconvolve(bus['rev'][:, c], ir[:, c])[:len(t)] for c in (0, 1)], 1)
-mix = bus['mus'] * .95 + bus['drm'] * .72 + filt(bus['bas'], 28, 'high') * .72 + bus['fx'] * .72 + rv * .34
+mix = bus['mus'] * .95 + bus['drm'] * .72 + filt(bus['bas'], 28, 'high') * .56 + bus['fx'] * .72 + rv * .34
 gate = np.ones_like(t); gate *= 1 - (.96 * ((t > 9.8) & (t < 9.995))) - (.96 * ((t > 25.8) & (t < 25.995))) * 1.; mix *= np.convolve(gate, np.ones(200) / 200, 'same')[:, None]
-mix = mix[:N]; mix = filt(mix, 25, 'high'); mix = np.tanh(mix / np.abs(mix).max() * 1.9); fade = np.minimum(1, (30 - t[:N]) / .8); mix *= fade[:, None]
+mix = mix[:N]; mix = filt(mix, 25, 'high'); mix = mix + .55 * filt(mix, 2200, 'high', 1); mix = np.tanh(mix / np.abs(mix).max() * 1.9); fade = np.minimum(1, (30 - t[:N]) / .8); mix *= fade[:, None]
 sf.write(sys.argv[1], mix / np.abs(mix).max() * .89, SR, subtype='PCM_24')
 r = [np.sqrt((mix[int(a * SR):int((a + 1) * SR)] ** 2).mean()) for a in range(30)]; print(' '.join(f'{20*np.log10(x+1e-6):.0f}' for x in r))
