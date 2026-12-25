@@ -66,6 +66,8 @@ def bloom(x, amt):
     return cv2.resize(o + st, (W, H), interpolation=cv2.INTER_CUBIC) * amt
 @lru_cache(1)
 def vig(): y, x = np.mgrid[0:H, 0:W].astype(np.float32); r = np.hypot((x - W / 2) / W, (y - H / 2) / W * 1.25); return (1 - .85 * np.clip(r - .22, 0, 1) ** 1.6 * 1.9)[..., None]
+@lru_cache(4)
+def flare(cy): y, x = np.mgrid[0:H, 0:W].astype(np.float32); return np.exp(-(((x - W / 2) / (W * .36)) ** 2 + ((y - H * cy) / (W * .24)) ** 2))[..., None]
 def mosaic(x, p, gap=.0):
     y = cv2.resize(cv2.resize(x, (W // p, H // p), interpolation=cv2.INTER_AREA), (W, H), interpolation=cv2.INTER_NEAREST)
     if gap: g = max(2, int(p * gap)); m = np.ones((H, W), np.float32); m[np.arange(H) % (H / (H // p)) < g] = .25; m[:, np.arange(W) % (W / (W // p)) < g] *= .35; y = y * m[..., None]
@@ -131,8 +133,8 @@ def frame(f):
     for b, n, d in ((2.0, 5, .25), (9.55, 4, .45), (10.0, 9, .42), (11.25, 3, .8), (13.72, 7, .30), (14.0, 8, .30), (17.0, 4, .25), (24.6, 4, .3), (25.3, 6, .7), (26.0, 10, .42)):
         if b <= t < b + d and r.random() < .85: x = x + bolts(f * 7, n, 1.1 * (1 - .8 * (t - b) / d), None if b != 11.25 else (W * .5, H * .62)); 
     # flashes
-    for b, a, k, c in ((2, .7, 14, (1, .55, .25)), (5, 3.5, 14, (1, .97, .92)), (10, 2.4, 11, (1, .40, .10)), (12, .8, 9, (1, .5, .16)), (14, 3.6, 8, (1, .50, .17)), (17, .35, 9, (1, .5, .2)), (23, .8, 9, (1, .4, .1)), (26, 2.6, 4.2, (1, .17, .008))):
-        if t >= b - 1e-6 and a * math.exp(-(t - b) * k) > .004: x = x + np.float32(c) * a * math.exp(-(t - b) * k)
+    for b, a, k, c in ((2, .5, 16, (1, .34, .07)), (5, 3.5, 14, (1, .97, .92)), (10, 1.7, 13, (1, .27, .04)), (12, .35, 12, (1, .30, .05)), (14, 3.0, 13, (1, .38, .09)), (17, .22, 10, (1, .3, .05)), (23, .5, 11, (1, .25, .04)), (26, 2.6, 4.2, (1, .17, .008))):
+        if t >= b - 1e-6 and a * math.exp(-(t - b) * k) > .004: v = a * math.exp(-(t - b) * k); x = x * (1 + .5 * min(v, 1)) + np.float32(c) * v * (1. if b == 5 else flare(.36 if b == 26 else .5))
     if 13.6 < t < 14: x = x * (1 + 2.2 * sm(13.6, 14, t)) + np.float32([1, .5, .15]) * 1.2 * sm(13.8, 14, t)
     if 25.55 < t < 26: g_ = np.exp(-(np.hypot(np.arange(W)[None] - W / 2, (np.arange(H)[:, None] - H * .33) * 1.2) / (300 + 900 * sm(25.55, 26, t))) ** 2).astype(np.float32); x = x + g_[..., None] * np.float32([2.4, .62, .08]) * sm(25.55, 26, t)
     # copy
