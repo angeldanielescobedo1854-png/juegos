@@ -53,7 +53,7 @@ TXT = [  # t0,t1,lines,style
     (5.50, 7.05, [("ONE PIXEL.", 2900, 830, 1920)], 'white', False),
     (7.50, 9.42, [("INFINITE", 2350, 990, 1920), ("POSSIBILITIES.", 3400, 1440, 1920)], 'white', False),
     (14.75, 16.80, [("EVOLVE", 2350, 960, 1920), ("THE GAME.", 3120, 1500, 1920)], 'white', False),
-    (18.00, 20.38, [("BUILT ON LEGACY.", 3420, 520, 1920)], 'white', True),
+    (18.00, 20.38, [("BUILT ON LEGACY.", 3420, 520, 1920)], 'white', None),  # None = in front, light scrim
     (20.50, 22.90, [("MADE FOR THE FUTURE.", 3460, 480, 1920)], 'white', False)]
 
 def upscale(x): return np.maximum(cv2.resize(x, (W, H), interpolation=cv2.INTER_CUBIC), 0)
@@ -142,7 +142,7 @@ def frame(f):
         if t0 <= t < t1:
             a = text_alpha(lines, t, t0, t1, int(t0 * 10)); hero = (1 - mat * (0 if not behind else 1))
             top = min(l[2] for l in lines) - 420; bot = max(l[2] for l in lines) + 60; yy = np.arange(H, dtype=np.float32); scr = np.clip(1 - np.maximum(np.maximum(top - yy, yy - bot), 0) / 420, 0, 1); scr = scr * scr * (3 - 2 * scr); vis = min(1, (t - t0) / .2) * min(1, (t1 - t) / .2)
-            if not behind: x = x * (1 - (.74 if t0 != 5.5 else .0) * vis * scr)[:, None, None]
+            if behind is False: x = x * (1 - (.74 if t0 != 5.5 else .0) * vis * scr)[:, None, None]
             else: x = x * (1 - .35 * vis * scr[:, None] * hero)[..., None]
             q = cv2.resize(a, (960, 540), interpolation=cv2.INTER_AREA); halo = cv2.resize(cv2.GaussianBlur(q, (0, 0), 14) * .5 + cv2.GaussianBlur(q, (0, 0), 45) * .5, (W, H))
             u = np.linspace(0, 1, W, dtype=np.float32)[None, :, None]
