@@ -90,7 +90,7 @@ T_ = lambda f: f/24.
 def block(f):
     if 79 <= f < 144: return [('THE FUTURE', 2900, 690), ('IS NOT WAITING.', 2900, 1000)], 82, 138, .55
     if 238 <= f < 288: return [('DESIGNED TO', 2960, 590), ('BE DIFFERENT.', 2960, 975)], 242, 283, .11
-    if 366 <= f < 401: return [('SILENT', 1850, 1420), ('POWER.', 1850, 1880)], 368, 396, .62
+    if 366 <= f < 401: return [('SILENT', 1700, 1470), ('POWER.', 1700, 1890)], 368, 396, .62
     if 401 <= f < 446: return [('UNLIMITED', 2900, 640), ('PRESENCE.', 2900, 1080)], 404, 438, .09
     if 556 <= f < 650: return [('THERE ARE', 2350, 560), ('NO LIMITS.', 2350, 915)], 560, 637, .50
 def house_lights(x, f, car):
@@ -104,7 +104,7 @@ def titles(img, f, car):
         L, f0, f1, dim = B; t = T_(f-f0); m = None if car is None else np.clip(car, 0, 1)
         cov = np.zeros((H, W), np.float32); z = 1+.018*max(0, t)
         for i, (tx, w, y) in enumerate(L):
-            s = fit(tx, 'ExpandedBlack', w, -.012); left = tx in ('SILENT', 'POWER.'); a, _ = line(tx, 'ExpandedBlack', s, -.012, 1870 if left else W/2, y, t-.10*i, T_(f1-f0), align='l' if left else 'c')
+            s = fit(tx, 'ExpandedBlack', w, -.012); left = tx in ('SILENT', 'POWER.'); a, _ = line(tx, 'ExpandedBlack', s, -.012, 2020 if left else W/2, y, t-.10*i, T_(f1-f0), align='l' if left else 'c')
             cov = np.maximum(cov, a)
         cov = cv2.warpAffine(cov, np.float32([[z, 0, (1-z)*W/2], [0, z, (1-z)*(L[0][2]-100)]]), (W, H), flags=cv2.INTER_LINEAR)
         sh = cv2.resize(cv2.GaussianBlur(cv2.resize(cov, (W//8, H//8), interpolation=cv2.INTER_AREA), (0, 0), 14), (W, H)); bg = img*(1-.58*sh[..., None]*(1 if m is None else (1-m[..., None])))
@@ -137,10 +137,10 @@ def flash(x, f):
     """light-driven transitions between scenes, applied in linear light"""
     A = lambda v: np.array(v, np.float32)
     if 137 <= f < 144: x = x+A([1., .97, .93])*5.*((f-136)/7.)**3
-    if 144 <= f < 158: x = x+A([1., .97, .93])*5.*(1-(f-143)/15.)**3.2
+    if 144 <= f < 158: x = x+A([1., .97, .93])*5.*(1-(f-143)/15.)**5
     if 288 <= f < 293: x = x+A([1., .62, .32])*1.6*(1-(f-288)/5.)**2
-    for c in (206, 238, 330, 366, 401): x = x+A([.9, .95, 1.])*.55*max(0, 1-(f-c)/4.)**2*(f >= c)
-    if 440 <= f < 456: x = x+A([1., .86, .70])*8.*((f-439)/16.)**3
+    for c in (206, 238, 330, 366, 401): x = x+A([.9, .95, 1.])*.32*max(0, 1-(f-c)/3.)**2*(f >= c)
+    if 440 <= f < 456: x = x+A([1., .86, .70])*8.*((f-439)/16.)**4.5
     if 456 <= f < 474: x = x+A([1., .86, .70])*8.*(1-(f-455)/19.)**3.6
     if 632 <= f < 652: e = ((f-631)/20.); x = x*(1-e)**1.5+A([1., .45, .12])*.45*math.sin(math.pi*min(1, e*1.05))**2*(1-e)
     if f >= 792: x = x*(1+.9*math.exp(-(f-792)/5.))
