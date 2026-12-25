@@ -127,7 +127,7 @@ def titles(img, f, car):
         g = np.exp(-((np.arange(W)-lerp(200, W, np.clip((t-.2)/1.3, 0, 1)))/260.)**2)+.9*np.exp(-((np.arange(W)-lerp(200, W, np.clip((T_(f-790))/.9, 0, 1)))/300.)**2)*(f >= 790); yg = np.linspace(1.06, .98, H)[:, None, None]
         col = np.array([.90, .905, .92])[None, None]*np.clip(.80+.24*g[None, :, None], 0, 1.09)*yg; tg = np.zeros((H, W), np.float32)
         if f >= 740:
-            u = T_(f-742); s2 = fit('BEYOND THE LIMITS.', 'ExpandedBold', 1960, .20); a, _ = line('BEYOND THE LIMITS.', 'ExpandedBold', s2, .20, W/2+s2*.1, 1948, u, 0, stag=.022); tg = a
+            u = T_(f-742); s2 = fit('BEYOND THE LIMITS.', 'ExpandedBold', 2760, .10); a, _ = line('BEYOND THE LIMITS.', 'ExpandedBold', s2, .10, W/2+s2*.05, 1992, u, 0, stag=.022); tg = a
         k = 1-out; gl_ = cv2.resize(cv2.GaussianBlur(cv2.resize(acc, (W//8, H//8), interpolation=cv2.INTER_AREA), (0, 0), 9), (W, H)); hit = 1+1.6*math.exp(-max(0, f-792)/7.)*(f >= 792)
         img = img*k; img = img*(1-cov[..., None]*k)+col*cov[..., None]*k; img = img*(1-acc[..., None]*k)+np.array([1., .43, .06])*acc[..., None]*k+np.array([1., .36, .05])*gl_[..., None]*.55*k*hit
         return img*(1-tg[..., None]*k)+np.array([.86, .87, .89])*tg[..., None]*k
