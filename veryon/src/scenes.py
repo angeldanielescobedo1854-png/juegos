@@ -111,7 +111,8 @@ def set_1(shot):
             fl_ = math.exp(-max(0, f-24)/5.)*(f >= 24)
             sx = lerp(-1.9, 3.1, ss(0, 1, t)); sp.location = (sx, -1.25-.15*math.sin(t*3), 1.75); sp.rotation_euler = (Vector((sx+.1, -.75, .72))-Vector(sp.location)).to_track_quat('-Z', 'Y').to_euler()
             sp.keyframe_insert('location', frame=f); sp.keyframe_insert('rotation_euler', frame=f)
-            rig.en(sp, 13*ss(23.5, 25, f)*(.6+2.6*fl_), f); rig.en(rim, 150*ss(26, 62, f), f); rig.en(rim2, 46*ss(38, 74, f), f)
+            h = lerp(.22, .028, ss(35, 46, f)); sp.data.size_y = h; sp.data.keyframe_insert('size_y', frame=f)      # a blade, not a panel, once it crosses the glass
+            rig.en(sp, 13*ss(23.5, 25, f)*(.6+2.6*fl_)*(h/.22)**.55, f); rig.en(rim, 150*ss(26, 62, f), f); rig.en(rim2, 46*ss(38, 74, f), f)
     else:
         area('rim', (.5, 0, 3.4), (.8, 0, .5), 4.6, .22, 46, (.82, .9, 1)); a = area('sideL', (1.5, 5, 1.6), (1.6, 0, .5), 4, .10, 26, (.82, .9, 1)); area('sideR', (1.5, -5, 1.3), (1.6, 0, .5), 4, .10, 20, ORANGE)
         for f in range(f0-2, f1+3):
