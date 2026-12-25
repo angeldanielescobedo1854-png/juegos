@@ -100,15 +100,19 @@ for a, b, t0 in LINES:
     c = v[int(a*SR):int(b*SR)].copy(); k = int(.02*SR); c[:k] *= np.linspace(0, 1, k); k = int(.06*SR); c[-k:] *= np.linspace(1, 0, k); put('vo', rev(c, PLATE, .10), t0, .80); put('vo', rev(c, HALL, .16)[:, :]-0, t0, .10)
 # ---- duck, glue, limit
 vo = np.sqrt(sosfilt(butter(1, 5, 'lowpass', fs=SR, output='sos'), (bus['vo']**2).mean(1)).clip(0)); dk = 1-.52*np.clip(vo/.09, 0, 1)
-mix = bus['music']*.62*dk[:, None]+bus['fx']*(.25+.75*dk)[:, None]+bus['low']*np.interp(T, [0, 5.9, 6, 11.9, 12, 35], [.36, .36, .40, .46, .52, .52])[:, None]*(.35+.65*dk)[:, None]+bus['vo']*1.06
-mix = flt(mix, 24); mix *= np.interp(T, [0, .05, 34.2, 34.98], [0, 1, 1, 0])[:, None]; mix = np.tanh(mix*1.15)
+# the bed gives way mostly where speech lives (above 450 Hz), so the impacts keep their weight under the voice
+look = int(.06*SR); vf = np.clip(np.roll(vo, -look)/.05, 0, 1); sc = (1-.80*vf)[:, None]
+for k in ('music', 'fx'): lo_ = flt(bus[k], None, 450); bus[k] = lo_+(bus[k]-lo_)*sc
+lo_ = flt(bus['low'], None, 300); bus['low'] = lo_+(bus['low']-lo_)*sc
+mix = bus['music']*.62*dk[:, None]+bus['fx']*(.25+.75*dk)[:, None]+bus['low']*np.interp(T, [0, 5.9, 6, 11.9, 12, 35], [.24, .26, .30, .34, .42, .42])[:, None]*(.35+.65*dk)[:, None]+bus['vo']*1.22
+mix = flt(mix, 24); mix *= np.interp(T, [0, .05, 34.2, 34.98], [0, 1, 1, 0])[:, None]; mix = np.tanh(mix*1.0)
 sf.write(f'{A}/mix_raw.wav', mix, SR, subtype='PCM_24')
 import re
 L = float(re.findall(r'I:\s+(-?[\d.]+) LUFS', subprocess.run(['ffmpeg', '-hide_banner', '-i', f'{A}/mix_raw.wav', '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True).stderr)[-1])
 # static gain + true-peak style limiter: keeps the quiet opening quiet
 subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{A}/mix_raw.wav', '-af', f'volume={-14.5-L:.2f}dB,aresample=192000,alimiter=limit=0.86:attack=3:release=80:level=0,aresample=48000,apad=whole_dur=35,atrim=0:35', '-c:a', 'pcm_s24le', f'{A}/mix.wav'])
 os.remove(f'{A}/mix_raw.wav')
-bnd = lambda x: np.sqrt((flt(x.mean(1), 900, 5000)**2)); vb, ob = bnd(bus['vo']*1.06), bnd(mix-bus['vo']*1.06)
+bnd = lambda x: np.sqrt((flt(x.mean(1), 900, 5000)**2)); vb, ob = bnd(bus['vo']*1.22), bnd(mix-bus['vo']*1.22)
 for a, b, t0 in LINES: i, j = int(t0*SR), int((t0+b-a)*SR); print('voice over bed, 0.9-5 kHz: %+.1f dB' % (20*np.log10(np.sqrt((vb[i:j]**2).mean()/(ob[i:j]**2).mean()))))
 for k in bus: print(k, 'rms %.3f' % np.sqrt((bus[k]**2).mean()))
 print('per second dB', [round(20*np.log10(np.sqrt((mix[i*SR:(i+1)*SR]**2).mean())+1e-6)) for i in range(35)]); print('voice dB', [round(20*np.log10(np.sqrt((bus['vo'][i*SR:(i+1)*SR]**2).mean())+1e-6)) for i in range(35)])
