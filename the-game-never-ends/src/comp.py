@@ -54,7 +54,7 @@ TXT = [  # t0,t1,lines,style
     (7.50, 9.42, [("INFINITE", 2350, 990, 1920), ("POSSIBILITIES.", 3400, 1440, 1920)], 'white', False),
     (14.75, 16.80, [("EVOLVE", 2350, 960, 1920), ("THE GAME.", 3120, 1500, 1920)], 'white', False),
     (18.00, 20.38, [("BUILT ON LEGACY.", 3420, 520, 1920)], 'white', True),
-    (20.50, 22.90, [("MADE FOR THE FUTURE.", 3460, 480, 1920)], 'fire', False)]
+    (20.50, 22.90, [("MADE FOR THE FUTURE.", 3460, 480, 1920)], 'white', False)]
 
 def upscale(x): return np.maximum(cv2.resize(x, (W, H), interpolation=cv2.INTER_CUBIC), 0)
 def tone(x):
@@ -171,7 +171,7 @@ def frame(f):
     if t > 29.6 : y = y * 1.
     cv2.imwrite(out, (np.clip(y, 0, 1)[..., ::-1] * 255 + r.random((H, W, 1)) - .5).round().clip(0, 255).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 1])
 @lru_cache(1)
-def small(s): return layout(s, 2330, 110, 600, .04)
+def small(s): return layout(s, 2760, 110, 600, .04)
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(); p.add_argument('--src', required=True); p.add_argument('--out', required=True); p.add_argument('--frames', default='0-719'); p.add_argument('--force', action='store_true'); p.add_argument('-j', type=int, default=4); A = p.parse_args(); os.makedirs(A.out, exist_ok=True)
