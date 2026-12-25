@@ -54,7 +54,7 @@ TXT = [  # t0,t1,lines,style
     (7.50, 9.42, [("INFINITE", 2350, 990, 1920), ("POSSIBILITIES.", 3400, 1440, 1920)], 'white', False),
     (14.75, 16.80, [("EVOLVE", 2350, 960, 1920), ("THE GAME.", 3120, 1500, 1920)], 'white', False),
     (18.00, 20.38, [("BUILT ON LEGACY.", 3420, 520, 1920)], 'white', True),
-    (20.50, 22.90, [("MADE FOR THE FUTURE.", 3460, 480, 1920)], 'fire', True)]
+    (20.50, 22.90, [("MADE FOR THE FUTURE.", 3460, 480, 1920)], 'fire', False)]
 
 def upscale(x): return np.maximum(cv2.resize(x, (W, H), interpolation=cv2.INTER_CUBIC), 0)
 def tone(x):
@@ -113,7 +113,7 @@ def frame(f):
     else:
         rgb, mist, mt = exr(f); sc = rgb
         if 266 <= f < 336: fog = np.clip(mist, 0, 1) ** 1.1 * sm(11.3, 12.6, t); sc = sc * (1 - .72 * fog[..., None]) + np.float32([.62, .13, .03]) * fog[..., None] * .55
-        elif 336 <= f < 408: fog = np.clip(mist, 0, 1) ** .75; fog = np.where(mist > .97, .10, fog); sc = sc * (1 - .62 * fog[..., None]) + np.float32([.75, .15, .035]) * fog[..., None] * .50
+        elif 336 <= f < 408: fog = np.clip(mist, 0, 1) ** .75; fog = np.where(mist > .97, .10, fog); sc = sc * (1 - .62 * fog[..., None]) + np.float32([.75, .14, .03]) * fog[..., None] * .30
         x = upscale(sc); mat = np.clip(cv2.resize(mt, (W, H), interpolation=cv2.INTER_LINEAR), 0, 1)
         if f < 408 and f >= 120: x *= 1.08
         if 48 <= f < 53:   # the line opens like a tube switching on
