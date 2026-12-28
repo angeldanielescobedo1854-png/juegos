@@ -36,7 +36,7 @@ def body(K=K0):
         d = z - b; k = kw(x); p = k * np.logaddexp(0, d / k); w = w - tum(x) * p - .10 * p * p
         for f in feats: w = w + f(x, z)
         return w
-    W.guides = [g for f in feats for g in getattr(f, 'guides', [])] + [(belt, o, .28, 2.5) for o in (-.016, 0, .016, .034)]; W.arcs = [a for f in feats for a in getattr(f, 'arcs', [])]
+    W.guides = [g for f in feats for g in getattr(f, 'guides', [])] + [(belt, o, .28, 2.5) for o in BELTG]; W.arcs = [a for f in feats for a in getattr(f, 'arcs', [])]
     B = Body(W, Nose(K['f0'], K['f6'], K['f8'], .006), Nose(K['r0'], K['r6'], [(z, min(b, a - .03)) for (z, a), (_, b) in zip(K['r6'], K['r8'])], .007), lambda x, y: Hc(x - bow(x) * y * y * sstep(x, -.08, .28) * (1 - sstep(x, .95, 1.3)) + bwr(x) * y * y * sstep(x, 1.9, 2.4)) - np.maximum(hx(x), .004) * (np.abs(y) / .6) ** 2.2,
              lambda x, z: np.where(x < 1, .10, np.maximum(rc(z), .05)), lambda x: np.maximum(rt(x), .02 + .022 * sstep(x, 2.3, 2.95)), xa=-.30, ya=.46, xb=2.68, yb=.50, top_slope=Hc.d)
     return B, belt, Hc

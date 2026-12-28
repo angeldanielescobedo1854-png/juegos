@@ -61,7 +61,7 @@ class Car:
                 if len(r) > 2: G.append(LineString(u[r]))
         for a in getattr(B.W, 'arcs', []): G.append(LineString(B.toP(B.side(a))))
         zz = np.arange(.36, 1.62, .035)
-        for lo_, hi_ in ((B.sF + .25, B.xa + .30), (B.xb - .10, B.sB - .20)):   # esquinas: isolíneas del giro de la normal
+        for lo_, hi_ in ((B.sF + .25, getattr(B, 'iso', (B.xa + .30,))[0]), (getattr(B, 'iso', (0, B.xb - .10))[1], B.sB - .20)):   # esquinas: isolíneas del giro de la normal
             u = np.arange(lo_, hi_, .004); N = B.normal(B.liftP(np.array([(a, z) for z in zz for a in u]))).reshape(len(zz), len(u), 3); an = np.degrees(np.arctan2(np.abs(N[..., 0]), np.abs(N[..., 1])))
             for th in (22, 34, 46, 58, 70):
                 q = [];
@@ -178,7 +178,7 @@ class Car:
     def underlay(s, holes, off=-.024):
         g = s.full.difference(unary_union(holes).buffer(-.0032)) if holes else s.full
         for p, c in s.sym(g.buffer(-.0008)):
-            m = panel(s.B, 'P', p, off=off, edge=0, shrink=0, rim=False, tol=16, hmax=.14, step=.05, hmin=.03)
+            m = panel(s.B, 'P', p, off=off, edge=0, shrink=0, rim=False, tol=9, hmax=.06, step=.03, hmin=.015)
             s.sc.add('estructura', 'under', m)
             if not c: s.sc.add('estructura', 'under', m.mirror())
 
@@ -354,6 +354,9 @@ class Car:
 def _fit(g, w): b = g.bounds; k = min(1, w / (b[2] - b[0])); return scale(g, k, k, origin=(0, 0))
 
 
+BELTG = tuple(np.arange(-.034, .044, .0075))   # filas de malla que siguen el quiebre de la cintura
+
+
 def bodyside(hw, belt, feats, zm=.72, low=.050, zl=.35, sh=.035, tum=.36, tum2=.10, ledge=.0, gw=None, soft=.018):
     """Semiancho W(x,z): planta × sección × relieves."""
     def W(x, z):
@@ -363,7 +366,7 @@ def bodyside(hw, belt, feats, zm=.72, low=.050, zl=.35, sh=.035, tum=.36, tum2=.
         if gw is not None: w = w - gw(x) * np.clip(p / .3, 0, 2)
         for f in feats: w = w + f(x, z)
         return w
-    W.guides = [g for f in feats for g in getattr(f, 'guides', [])] + [(belt, o, .30, 3.6) for o in (-.016, -.005, .005, .016, .034)]; W.arcs = [a for f in feats for a in getattr(f, 'arcs', [])]
+    W.guides = [g for f in feats for g in getattr(f, 'guides', [])] + [(belt, o, .30, 3.6) for o in BELTG]; W.arcs = [a for f in feats for a in getattr(f, 'arcs', [])]
     return W
 
 
@@ -373,7 +376,7 @@ def crease(pts, amp, up, dn, x0, x1, fade=.18, r=.004, sm=.02, pu=2.0, pd=2.0):
     def f(x, z):
         d = z - c(x); a = np.sqrt(d * d + r * r) - r; g = np.where(d > 0, np.clip(1 - a / up, 0, 1) ** pu, np.clip(1 - a / dn, 0, 1) ** pd)
         return amp * g * sstep(x, x0, x0 + fade) * (1 - sstep(x, x1 - fade, x1))
-    f.guides = [(c, o, x0 + fade * .3, x1 - fade * .3) for o in (-.009, 0, .009)]
+    f.guides = [(c, o, x0 + fade * .3, x1 - fade * .3) for o in (-.022, -.013, -.007, -.0025, .0025, .007, .013, .022)]
     return f
 
 
@@ -402,5 +405,5 @@ def undercut(pts, amp, step, w, x0, x1, fade=.25, sm=.02, p=2.0):
     c = Curve1D(pts, sm)
     def f(x, z):
         d = c(x) - z; return -amp * sstep(d, 0, step) * np.clip(1 - (d - step) / w, 0, 1) ** p * np.where(d > 0, 1, 0) * sstep(x, x0, x0 + fade) * (1 - sstep(x, x1 - fade, x1))
-    f.guides = [(c, o, x0 + fade * .3, x1 - fade * .3) for o in (.004, -step * .3, -step * .7, -step - .004, -step - w * .25)]
+    f.guides = [(c, o, x0 + fade * .3, x1 - fade * .3) for o in (.006, 0, *(-step * np.arange(.14, 1, .14)), -step - .003, -step - .010, -step - w * .12, -step - w * .28)]
     return f
