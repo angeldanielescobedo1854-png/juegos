@@ -34,6 +34,38 @@ const best = i => { for (let k = i; k < 3; k++) if (stage.levels[k]) return k; f
 let size = new THREE.Vector3(1.9, 1.7, 4.7), current = '', view = VIEWS[0][0], move = null, spin = false, token = 0, still = 0, motion = 0, avg = 16, last = 0, tone = 0, palette = [];
 const touch = () => { still = 0; };
 
+// Vista del conductor: punto H del asiento delantero de cada carrocería (x hacia atrás, altura), tomado del generador.
+const SEAT = { 'outlander-sport': [1.42, .66], l200: [1.42, .82], outlander: [1.42, .68], xpander: [1.24, .66], mirage: [1.20, .52] };
+const seatOf = id => SEAT[Object.keys(SEAT).find(k => id.startsWith(k))];
+const look = { yaw: 0, pitch: 0, zoom: 1 }, ahead = new THREE.Vector3(), pointers = new Map();
+let wheelbase = 0;
+const sole = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#0b0b0c' }));   // cierra el piso entre alfombra y puertas
+sole.rotation.x = -Math.PI / 2; sole.visible = false; scene.add(sole);
+function cabinFov() { camera.fov = THREE.MathUtils.clamp(2 * Math.atan(1 / camera.aspect) * 180 / Math.PI, 56, 82) * look.zoom; camera.updateProjectionMatrix(); }
+function aim() {
+  look.yaw = THREE.MathUtils.clamp(look.yaw, -2.7, 2.7); look.pitch = THREE.MathUtils.clamp(look.pitch, -.9, .7); look.zoom = THREE.MathUtils.clamp(look.zoom, .55, 1.15);
+  const turn = THREE.MathUtils.smoothstep(Math.abs(look.yaw), .9, 2.3); camera.position.x = .365 - .34 * turn;   // al mirar atrás la cabeza va al centro, para librar el respaldo
+  camera.rotation.set(look.pitch, Math.PI + look.yaw, 0, 'YXZ'); camera.updateMatrixWorld(); controls.target.copy(camera.getWorldDirection(ahead)).add(camera.position); cabinFov(); touch();
+}
+function sit() {
+  const [x, h] = seatOf(current); move = null; spin = false; controls.enabled = false; stage.setCabin(true); camera.near = .03;
+  camera.position.set(.365, h + .635, -(x + .07) + wheelbase / 2 + shift);
+  sole.position.set(0, h - .345, camera.position.z + .1); sole.scale.set(size.x / 1.12 * .86, 2.1, 1); sole.visible = true; document.querySelector('main').classList.add('cabin'); aim();
+}
+function leave() {
+  if (!stage.cabin) return; stage.setCabin(false); sole.visible = false; document.querySelector('main').classList.remove('cabin'); controls.enabled = true; pointers.clear(); camera.near = .1; camera.fov = 20; camera.updateProjectionMatrix();
+  controls.target.set(0, size.y / 2, 0); camera.position.set(4.6, 2.2, 6); camera.lookAt(controls.target);
+}
+canvas.addEventListener('pointerdown', e => { if (!stage.cabin) return; canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); });
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => pointers.delete(e.pointerId));
+canvas.addEventListener('pointermove', e => {
+  const p = pointers.get(e.pointerId); if (!stage.cabin || !p) return; const gap = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  if (pointers.size > 1) { const before = gap(); pointers.set(e.pointerId, [e.clientX, e.clientY]); look.zoom *= before / Math.max(gap(), 1); }
+  else { const k = camera.fov * Math.PI / 180 / canvas.clientHeight; look.yaw += (e.clientX - p[0]) * k; look.pitch += (e.clientY - p[1]) * k; pointers.set(e.pointerId, [e.clientX, e.clientY]); }
+  aim();
+});
+canvas.addEventListener('wheel', e => { if (!stage.cabin) return; e.preventDefault(); look.zoom *= Math.exp(e.deltaY * .001); aim(); }, { passive: false });
+
 // Distancia mínima para que la caja del vehículo quepa en el lienzo desde una dirección dada.
 function fit(dir, wide, top) {
   const c = new THREE.PerspectiveCamera(camera.fov, camera.aspect, .1, 80), t = new THREE.Vector3(0, size.y / 2, 0), p = new THREE.Vector3(); let d = 4;
@@ -45,7 +77,8 @@ function fit(dir, wide, top) {
   return Math.min(d, 48);
 }
 function go(id, jump) {
-  view = id; mark(); const dir = new THREE.Vector3(...S.VIEWS[id]).normalize(), to = new THREE.Spherical().setFromVector3(dir); to.radius = fit(dir, id.startsWith('tres'), id === 'superior');
+  if (id === 'conductor') { if (view !== id) Object.assign(look, { yaw: -.05, pitch: -.17, zoom: 1 }); view = id; mark(); if (window.ready === current) sit(); return; }
+  leave(); view = id; mark(); const dir = new THREE.Vector3(...S.VIEWS[id]).normalize(), to = new THREE.Spherical().setFromVector3(dir); to.radius = fit(dir, id.startsWith('tres'), id === 'superior');
   if (id === 'superior') to.theta = Math.PI / 2;
   const target = new THREE.Vector3(0, size.y / 2, 0), from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)), t0 = controls.target.clone();
   let dt = to.theta - from.theta; dt -= Math.round(dt / (2 * Math.PI)) * 2 * Math.PI; to.theta = from.theta + dt;
@@ -57,7 +90,7 @@ function step(now) {
     controls.target.lerpVectors(move.t0, move.target, e);
     camera.position.setFromSpherical(new THREE.Spherical(f.radius + (t.radius - f.radius) * e, f.phi + (t.phi - f.phi) * e, f.theta + (t.theta - f.theta) * e)).add(controls.target);
     camera.lookAt(controls.target); if (k === 1) { move = null; controls.update(); } touch();
-  } else { controls.autoRotate = spin; controls.autoRotateSpeed = 1.1; if (controls.update()) touch(); }
+  } else if (!stage.cabin) { controls.autoRotate = spin; controls.autoRotateSpeed = 1.1; if (controls.update()) touch(); }
   const moving = still < 2; still++;
   if (moving) {                                   // LOD adaptativo: en movimiento baja de nivel solo si el equipo no llega a 30 fps
     if (motion++ > 2) avg += (Math.min(now - last, 200) - avg) * .08; if (avg > 34 && low < 2) { low++; avg = 20; } else if (avg < 14 && low > 0 && motion > 90) { low--; avg = 18; motion = 0; }
@@ -98,7 +131,7 @@ async function load(id) {
   try {
     const info = await fetch(`${BASE}${id}/info.json`).then(r => r.json()), d = info.dimensiones_m, total = info.archivos['model.lod1.glb'].bytes, wb = d.batalla;
     const [first, shadow] = await Promise.all([get(id, 'model.lod1.glb', e => { if (my === token) bar.firstElementChild.style.width = Math.min(98, e.loaded / total * 100) + '%'; }), new THREE.TextureLoader().loadAsync(`${BASE}${id}/shadow.png`)]);
-    if (my !== token) return; clear(); size.set(d.ancho * 1.12, d.alto, d.largo); place(first, wb, true); stage.setCar(first, shadow, [3.5, wb + 3.9, 0, -.05 + shift]);
+    if (my !== token) return; clear(); size.set(d.ancho * 1.12, d.alto, d.largo); wheelbase = wb; place(first, wb, true); stage.setCar(first, shadow, [3.5, wb + 3.9, 0, -.05 + shift]);
     stage.levels[1] = stage.levels[0]; delete stage.levels[0]; stage.level = 1;
     const n = v => v.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); $('dims').textContent = `Largo ${n(d.largo)} m, ancho ${n(d.ancho)} m, alto ${n(d.alto)} m`;
     palette = [{ n: spec[3], c: spec[2], ref: 1 }, ...(spec[4] || []).map(k => PAINT[k])];
@@ -115,14 +148,14 @@ async function load(id) {
 $('paint').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTone(+b.dataset.i); });
 
 $('cars').innerHTML = CARS.map(([id, name, c]) => `<button id="car-${id}" data-car="${id}" style="--c:${c}"><i></i>${name}</button>`).join('');
-$('views').innerHTML = VIEWS.map(([id, name]) => `<button id="view-${id}" data-view="${id}">${name}</button>`).join('') + '<span></span><button id="spin">Girar</button>';
+$('views').innerHTML = [...VIEWS, ['conductor', 'Conductor']].map(([id, name]) => `<button id="view-${id}" data-view="${id}">${name}</button>`).join('') + '<span></span><button id="spin">Girar</button>';
 function mark() {
   for (const b of $('cars').children) b.setAttribute('aria-current', b.dataset.car === current);
   for (const b of $('views').querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === view);
   $('spin').setAttribute('aria-pressed', spin);
 }
 $('cars').addEventListener('click', e => { const b = e.target.closest('[data-car]'); if (b) { if (location.hash !== '#' + b.dataset.car) location.hash = b.dataset.car; else load(b.dataset.car); } });
-$('views').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'spin') { spin = !spin; if (spin) view = ''; mark(); touch(); } else { spin = false; go(b.dataset.view); b.scrollIntoView({ block: 'nearest', inline: 'center' }); } });
-canvas.addEventListener('keydown', e => { const k = { ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, -.08], ArrowDown: [0, .08] }[e.key]; if (!k) return; e.preventDefault(); move = null; view = ''; mark(); const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)); s.theta += k[0]; s.phi = Math.min(controls.maxPolarAngle, Math.max(.01, s.phi + k[1])); camera.position.setFromSpherical(s).add(controls.target); touch(); });
+$('views').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'spin') { spin = !spin; if (spin) { if (stage.cabin) { go(VIEWS[0][0], true); spin = true; } view = ''; } mark(); touch(); } else { spin = false; go(b.dataset.view); b.scrollIntoView({ block: 'nearest', inline: 'center' }); } });
+canvas.addEventListener('keydown', e => { const k = { ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, -.08], ArrowDown: [0, .08] }[e.key]; if (!k) return; e.preventDefault(); if (stage.cabin) { look.yaw -= k[0]; look.pitch -= k[1]; aim(); return; } move = null; view = ''; mark(); const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)); s.theta += k[0]; s.phi = Math.min(controls.maxPolarAngle, Math.max(.01, s.phi + k[1])); camera.position.setFromSpherical(s).add(controls.target); touch(); });
 addEventListener('hashchange', () => load(location.hash.slice(1)));
 camera.position.set(5, 2.4, 7); controls.target.set(0, .8, 0); resize(); load(location.hash.slice(1) || CARS[0][0]); renderer.setAnimationLoop(step);

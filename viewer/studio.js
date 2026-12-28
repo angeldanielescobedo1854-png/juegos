@@ -34,6 +34,8 @@ export function studioEnvironment(renderer, size = 512) {
   return rt.texture;
 }
 
+const lift = { value: 0 };   // dentro del habitáculo se abre la oclusión horneada: el ojo se adapta a la penumbra
+
 // Ajustes que glTF no expresa: oclusión especular horneada, viraje de la pintura metálica y vidrio con reflejo íntegro.
 export function tuneMaterials(root, aniso = 8) {
   const seen = new Set();
@@ -48,6 +50,7 @@ export function tuneMaterials(root, aniso = 8) {
     if (clear) { m.depthWrite = false; m.transparent = true; m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; }
     m.onBeforeCompile = sh => {
       let f = sh.fragmentShader;
+      if (hasAO && !paint) { sh.uniforms.lift = lift; f = 'uniform float lift;\n' + f.replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vColor.rgb, vec3(1.), lift);'); }
       if (paint) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { float nv = saturate(dot(normalize(vNormal) * faceDirection, normalize(vViewPosition))); diffuseColor.rgb *= mix(.50, 1.16, pow(nv, 1.25)); }`);
       if (hasAO) f = f.replace('#include <aomap_fragment>', `#include <aomap_fragment>
@@ -77,6 +80,7 @@ export class Stage {
     const key = this.key = new THREE.DirectionalLight(0xffffff, 1.15); this.keyPos = new THREE.Vector3(3.2, 8.2, 3.6); key.position.copy(this.keyPos); key.castShadow = true;
     key.shadow.mapSize.setScalar(lite ? 1024 : 2048); const c = key.shadow.camera; c.left = c.bottom = -3.7; c.right = c.top = 3.7; c.near = 1; c.far = 18; key.shadow.bias = -.0003; key.shadow.normalBias = .012; key.shadow.radius = 4;
     this.scene.add(key, key.target);
+    this.fill = new THREE.HemisphereLight(0xffffff, 0x8c8a88, 0); this.scene.add(this.fill);   // relleno solo para la vista del conductor
     // suelo: ciclorama con viñeta, sombra horneada y reflejo pulido
     this.floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { sh: { value: null }, on: { value: 0 }, ext: { value: new THREE.Vector4(1, 1, 0, 0) }, mir: { value: 0 }, bg: { value: this.bg } },
@@ -113,6 +117,7 @@ export class Stage {
     if (root) { this.car = new THREE.Group(); this.scene.add(this.car); this.addLevel(0, root); this.show(0); }
     const u = this.floor.material.uniforms; u.sh.value = shadowTex; u.on.value = shadowTex ? 1 : 0; if (ext) u.ext.value.set(...ext); u.mir.value = this.lite || !root ? 0 : 1;
   }
+  setCabin(on) { this.cabin = on; this.mirror.visible = !on; this.renderer.toneMappingExposure = on ? 1.25 : 1; this.fill.intensity = on ? 2.2 : 0; lift.value = on ? .75 : 0; this.bg.set(on ? '#c3c8ce' : '#e3e4e6'); this.shadows(); this.reset(); }
   addLevel(i, root) {   // el vidrio reflejado se dibuja antes que el suelo
 
     let m = null; this.car.add(root); if (!this.lite) { m = root.clone(true); m.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = false; if (o.material.transparent) o.renderOrder -= 12; }); this.mirror.add(m); }
@@ -135,7 +140,7 @@ export class Stage {
       this.key.position.copy(this.keyPos).add(this._v.set((halton(k, 5) - .5) * 5.2, 0, (halton(k, 7) - .5) * 7.0)); r.shadowMap.needsUpdate = true;
       this.mirror.rotation.set((halton(k, 11) - .5) * .05, 0, (halton(k, 13) - .5) * .05);
     } else { this.key.position.copy(this.keyPos); this.mirror.rotation.set(0, 0, 0); if (i) r.shadowMap.needsUpdate = true; }
-    { const e = Math.max(0, (p0.y - focus.y) / p0.distanceTo(focus) - .55) / .45; this.scene.environmentIntensity = 1 - .50 * e * e * (3 - 2 * e); this.key.intensity = 1.15 * (1 - .45 * e); }   // desde arriba la caja cenital se refleja de lleno: se cierra el diafragma
+    { const e = this.cabin ? 0 : Math.max(0, (p0.y - focus.y) / p0.distanceTo(focus) - .55) / .45; this.scene.environmentIntensity = 1 - .50 * e * e * (3 - 2 * e); this.key.intensity = 1.15 * (1 - .45 * e); }   // desde arriba la caja cenital se refleja de lleno: se cierra el diafragma
     camera.updateMatrixWorld(); r.setRenderTarget(this.rt); r.setClearColor(this.bg, 1); r.clear(); 
     r.toneMapping = THREE.NoToneMapping; r.render(this.scene, camera);
     camera.position.copy(p0); camera.quaternion.copy(q0); camera.clearViewOffset(); camera.updateMatrixWorld();
