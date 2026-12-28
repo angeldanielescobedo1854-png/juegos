@@ -1,0 +1,88 @@
+{
+ "id": "mirage-g4-2026",
+ "nombre": "Mitsubishi Mirage G4 2026",
+ "dimensiones_m": {
+  "largo": 4.305,
+  "ancho": 1.67,
+  "alto": 1.505,
+  "batalla": 2.55
+ },
+ "ejes": "Y arriba, frente hacia +Z, unidades en metros",
+ "piezas": [
+  "capo",
+  "vierteaguas",
+  "parabrisas",
+  "techo",
+  "luneta",
+  "maletero",
+  "estructura_R",
+  "estructura_L",
+  "limpiaparabrisas",
+  "marcos_ventanas_R",
+  "marcos_ventanas_L",
+  "cristal_delantero_R",
+  "cristal_delantero_L",
+  "cristal_trasero_R",
+  "cristal_trasero_L",
+  "cristal_custodia_R",
+  "cristal_custodia_L",
+  "faro_R",
+  "faro_L",
+  "parrilla",
+  "parrilla_R",
+  "parrilla_L",
+  "emblema",
+  "defensa_delantera_R",
+  "defensa_delantera_L",
+  "defensa_delantera",
+  "matricula_delantera",
+  "piloto_R",
+  "piloto_L",
+  "matricula_trasera",
+  "defensa_trasera",
+  "defensa_trasera_R",
+  "defensa_trasera_L",
+  "aleta_delantera_R",
+  "aleta_delantera_L",
+  "costado_trasero_R",
+  "costado_trasero_L",
+  "puerta_trasera_R",
+  "puerta_trasera_L",
+  "puerta_delantera_R",
+  "puerta_delantera_L",
+  "estructura",
+  "retrovisor_R",
+  "retrovisor_L",
+  "aleron",
+  "antena",
+  "bajos",
+  "bajos_R",
+  "bajos_L",
+  "interior",
+  "rueda_delantera_R",
+  "rueda_delantera_L",
+  "rueda_trasera_R",
+  "rueda_trasera_L",
+  "mirage-g4-2026"
+ ],
+ "archivos": {
+  "model.glb": {
+   "bytes": 5773788,
+   "errores": 0,
+   "tipos_aviso": [
+    "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+   ],
+   "triangulos": 218495,
+   "materiales": 38
+  },
+  "model.web.glb": {
+   "bytes": 2092608,
+   "errores": 0,
+   "tipos_aviso": [
+    "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+   ],
+   "triangulos": 218495,
+   "materiales": 38
+  }
+ }
+}

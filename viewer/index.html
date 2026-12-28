@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estudio de vehículos 3D</title>
+<meta name="claude:search" content="Visor 3D interactivo con once vehículos modelados en geometría real: Outlander, Outlander Sport, L200, Xpander y Mirage G4. Se elige un vehículo, se gira con el dedo o el ratón y se salta entre seis vistas de estudio. Fondo neutro claro, luz de estudio, estilo configurador automotriz.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light;--bg:#e4e5e7;--ink:#16181a;--mid:#50565b;--line:#c6c9cc;--on:#fff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;grid-template:minmax(0,1fr) auto / 268px minmax(0,1fr);overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;min-height:44px;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+nav{grid-row:1/3;overflow-y:auto;padding:20px 0 20px 16px;border-right:1px solid var(--line)}
+nav button{display:flex;align-items:center;gap:12px;width:100%;padding:0 14px;text-align:left;border-radius:8px 0 0 8px;font-weight:500}
+nav i{flex:none;width:16px;height:16px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px #0003}
+[aria-pressed=true],[aria-current=true]{background:var(--ink);color:var(--on)}
+main{position:relative}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:0;cursor:grab}
+canvas:active{cursor:grabbing}
+header{position:absolute;inset:24px 28px auto;pointer-events:none}
+h1{margin:0;font-size:clamp(28px,3.6vw,46px);line-height:1.05;font-weight:600;letter-spacing:-.02em}
+header p{margin:8px 0 0;color:var(--mid);font-variant-numeric:tabular-nums}
+#load{position:absolute;left:28px;right:28px;bottom:20px;height:3px;background:var(--line);transition:opacity .25s}
+#load b{display:block;height:100%;width:0;background:var(--ink)}
+#load[hidden]{display:block;opacity:0}
+#msg{position:absolute;inset:auto 28px 40px;margin:0}
+footer{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;padding:10px 16px 14px;border-top:1px solid var(--line)}
+footer button{padding:0 14px;border-radius:8px;font-weight:500}
+footer span{flex:none;width:1px;margin:10px 8px;background:var(--line)}
+@media(hover:hover){button:not([aria-pressed=true],[aria-current=true]):hover{background:#0000000f}}
+@media(max-width:760px){
+ body{grid-template:minmax(0,1fr) auto auto / minmax(0,1fr)}
+ main{grid-row:1}
+ footer{grid-row:2;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:6px 16px;scrollbar-width:none}
+ footer button,nav button{flex:none;width:auto;white-space:nowrap}
+ nav{grid-row:3;display:flex;gap:4px;overflow:auto hidden;border:0;border-top:1px solid var(--line);padding:6px 16px calc(8px + env(safe-area-inset-bottom,0px));scrollbar-width:none}
+ nav button{border-radius:8px}
+ header{inset:18px 16px auto}
+ header p{margin-top:5px;font-size:15px}
+}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<nav id="cars" aria-label="Vehículos"></nav>
+<main>
+ <canvas id="stage" tabindex="0" aria-label="Modelo 3D. Arrastra para girar; pellizca o usa la rueda para acercar."></canvas>
+ <header><h1 id="name">Estudio de vehículos 3D</h1><p id="dims">Cargando modelo</p></header>
+ <div id="load" role="progressbar" aria-label="Carga del modelo"><b></b></div>
+ <p id="msg" role="alert"></p>
+</main>
+<footer id="views" aria-label="Vistas"></footer>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

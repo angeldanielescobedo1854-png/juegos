@@ -1,0 +1,90 @@
+{
+ "id": "l200-2027",
+ "nombre": "Mitsubishi L200 2027",
+ "dimensiones_m": {
+  "largo": 5.32,
+  "ancho": 1.865,
+  "alto": 1.795,
+  "batalla": 3.13
+ },
+ "ejes": "Y arriba, frente hacia +Z, unidades en metros",
+ "piezas": [
+  "capo",
+  "vierteaguas",
+  "parabrisas",
+  "techo",
+  "estructura_R",
+  "estructura_L",
+  "limpiaparabrisas",
+  "marcos_ventanas_R",
+  "marcos_ventanas_L",
+  "cristal_delantero_R",
+  "cristal_delantero_L",
+  "cristal_trasero_R",
+  "cristal_trasero_L",
+  "luneta",
+  "luneta_R",
+  "luneta_L",
+  "faro_R",
+  "faro_L",
+  "parrilla",
+  "parrilla_R",
+  "parrilla_L",
+  "emblema",
+  "defensa_delantera_R",
+  "defensa_delantera_L",
+  "defensa_delantera",
+  "matricula_delantera",
+  "aleta_delantera",
+  "carroceria_R",
+  "carroceria_L",
+  "puerta_delantera_R",
+  "puerta_delantera_L",
+  "puerta_trasera_R",
+  "puerta_trasera_L",
+  "cabina_trasera",
+  "estructura",
+  "retrovisor_R",
+  "retrovisor_L",
+  "antena",
+  "interior",
+  "piloto_R",
+  "piloto_L",
+  "porton",
+  "costado_caja",
+  "defensa_trasera",
+  "costado_caja_L",
+  "caja",
+  "matricula_trasera",
+  "estribos_R",
+  "estribos_L",
+  "bajos_R",
+  "bajos_L",
+  "bajos",
+  "rueda_delantera_R",
+  "rueda_delantera_L",
+  "rueda_trasera_R",
+  "rueda_trasera_L",
+  "l200-2027"
+ ],
+ "archivos": {
+  "model.glb": {
+   "bytes": 7555740,
+   "errores": 0,
+   "tipos_aviso": [
+    "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+   ],
+   "triangulos": 286594,
+   "materiales": 36
+  },
+  "model.web.glb": {
+   "bytes": 2504480,
+   "errores": 0,
+   "tipos_aviso": [
+    "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+   ],
+   "triangulos": 286594,
+   "materiales": 36
+  }
+ }
+}

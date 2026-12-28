@@ -1,0 +1,7 @@
+{
+  "name": "vehiculos-3d-herramientas",
+  "private": true,
+  "type": "module",
+  "scripts": { "optimize": "node optimize.mjs" },
+  "dependencies": { "@gltf-transform/cli": "4.5.1", "gltf-validator": "^2.0.0-dev.3.10" }
+}

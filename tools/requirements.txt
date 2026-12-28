@@ -1,0 +1,6 @@
+numpy
+scipy
+shapely
+triangle
+Pillow
+matplotlib
