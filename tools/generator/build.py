@@ -5,7 +5,7 @@ CARS = {'outlander-sport-2027': ('osport', 2027), 'outlander-sport-2026': ('ospo
 def main(keys, out):
     for k in keys:
         t = time.time(); mod, arg = CARS[k]; c, info = importlib.import_module('cars.' + mod).build(arg)
-        d = os.path.join(out, k); os.makedirs(d, exist_ok=True); p = os.path.join(d, 'model.glb'); c.sc.write(p, dict(title=c.title, **info))
+        d = os.path.join(out, k); os.makedirs(d, exist_ok=True); p = os.path.join(d, 'model.glb'); c.sc.bake = None if os.environ.get('NOBAKE') else (-1.9, info['batalla'] + 2.0, -1.75, 1.75); c.sc.write(p, dict(title=c.title, **info))
         print(k, 'tris', c.sc.tris(), c.sc.stats()[:9] if os.environ.get('V') else '', 'MB', round(os.path.getsize(p) / 1e6, 2), 's', round(time.time() - t, 1), flush=True)
 if __name__ == '__main__':
     out = os.environ.get('OUT', os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../vehicles')); main(sys.argv[1:] or list(CARS), out)

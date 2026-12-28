@@ -1,5 +1,5 @@
 """Escritor GLB mínimo (glTF 2.0) con jerarquía de componentes, PBR, clearcoat y texturas embebidas."""
-import json, struct, io, numpy as np
+import json, struct, io, os, numpy as np
 from surf import cat
 
 
@@ -8,7 +8,7 @@ def col(h):
 
 
 class Scene:
-    def __init__(s, mats, textures, name): s.parts, s.inst, s.mats, s.tex, s.name = {}, [], mats, textures, name
+    def __init__(s, mats, textures, name): s.parts, s.inst, s.mats, s.tex, s.name = {}, [], mats, textures, name; s.bake = None
 
     def add(s, comp, mat, mesh):
         if mesh is None or not len(mesh.f): return
@@ -39,15 +39,19 @@ class Scene:
             d = dict(bufferView=buf(a.tobytes(), target), componentType=ct, count=len(a), type=typ)
             if mm: d['min'] = [float(x) for x in a.min(0)]; d['max'] = [float(x) for x in a.max(0)]
             acc.append(d); return len(acc) - 1
-        midx = {}
+        midx = {}; G_ = {(c, k): cat(L) for c, d in s.parts.items() for k, L in d.items()}; light = {}
+        if s.bake:
+            import bake; light = bake.bake(G_, s.inst, s.bake, out=os.path.join(os.path.dirname(path), 'shadow.png'))
         for comp, d in s.parts.items():
             pr = []
             for mat, L in d.items():
-                m = cat(L); v = (m.v @ A.T).astype('<f4'); n = m.n @ A.T; n = (n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)).astype('<f4')
+                m = G_[comp, mat]; v = (m.v @ A.T).astype('<f4'); n = m.n @ A.T; n = (n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)).astype('<f4')
                 k = np.linalg.norm(n, axis=1) < .5; n[k] = [0, 1, 0]
                 f = m.f; f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
                 at = dict(POSITION=ac(v, 'VEC3', 5126, 34962, True), NORMAL=ac(n, 'VEC3', 5126, 34962))
-                if s.mats[mat].get('tex'): at['TEXCOORD_0'] = ac((m.uv * s.mats[mat].get('uvs', 1.0)).astype('<f4'), 'VEC2', 5126, 34962)
+                if s.mats[mat].get('tex'): at['TEXCOORD_0'] = ac(((m.uv * s.mats[mat].get('uvs', 1.0)) if 'emissive' not in s.mats[mat]['tex'] else m.uv).astype('<f4'), 'VEC2', 5126, 34962)
+                if (comp, mat) in light:
+                    q = np.round(light[comp, mat] * 255).astype(np.uint8); at['COLOR_0'] = ac(np.stack([q, q, q, q * 0 + 255], 1), 'VEC4', 5121, 34962); acc[-1]['normalized'] = True
                 ix = f.ravel().astype('<u2' if len(v) < 65535 else '<u4')
                 pr.append(dict(attributes=at, indices=ac(ix, 'SCALAR', 5123 if len(v) < 65535 else 5125, 34963), material=used.setdefault(mat, len(used))))
             meshes.append(dict(name=comp, primitives=pr)); midx[comp] = len(meshes) - 1
@@ -68,13 +72,14 @@ class Scene:
             if 'base' in t: p['baseColorTexture'] = dict(index=tx(t['base']))
             if 'mr' in t: p['metallicRoughnessTexture'] = dict(index=tx(t['mr']))
             if 'normal' in t: o['normalTexture'] = dict(index=tx(t['normal']), scale=m.get('ns', 1.0))
+            if 'emissive' in t: o['emissiveTexture'] = dict(index=tx(t['emissive']))
             if m.get('a', 1.0) < 1: o['alphaMode'] = 'BLEND'
             if m.get('ds'): o['doubleSided'] = True
             X = {}
             if 'e' in m:
                 o['emissiveFactor'] = col(m['e'])
                 if m.get('es', 1) != 1: X['KHR_materials_emissive_strength'] = dict(emissiveStrength=m['es'])
-            if 'cc' in m: X['KHR_materials_clearcoat'] = dict(clearcoatFactor=m['cc'], clearcoatRoughnessFactor=m.get('ccr', .03))
+            if 'cc' in m: X['KHR_materials_clearcoat'] = dict(clearcoatFactor=m['cc'], clearcoatRoughnessFactor=m.get('ccr', .03), **(dict(clearcoatNormalTexture=dict(index=tx(t['cc']), scale=m.get('ccn', .05))) if 'cc' in t else {}))
             if X: o['extensions'] = X; ext |= set(X)
             mats.append(o)
         while len(B) % 4: B.append(0)

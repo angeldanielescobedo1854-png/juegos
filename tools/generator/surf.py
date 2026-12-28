@@ -197,7 +197,7 @@ def cat(ms):
 def panel(B, dom, geom, off=0.0, edge=0.0014, depth=0.012, step=0.022, tol=7.0, hmax=0.10, hmin=0.010, crown=0.0, crown_w=0.02, shrink=None, rim=True):
     """Convierte un polígono del dominio en una pieza real: cara curvada + canto redondeado + retorno."""
     out = []; shrink = edge if shrink is None else shrink; pull = 0.0
-    if rim and shrink and edge <= .0030 and not crown and off < .001: pull, shrink = shrink, 0.0   # retranqueo medido en 3D
+    if rim and shrink and edge <= .0030 and not crown and not callable(off) and off < .001: pull, shrink = shrink, 0.0   # retranqueo medido en 3D
     for pg in polys(geom.buffer(-shrink, join_style=2) if shrink else geom):
         rings = [ring(pg.exterior, step)] + [ring(h, step) for h in pg.interiors]
         rings = [r for r in rings if len(r) >= 3]
@@ -239,8 +239,12 @@ def panel(B, dom, geom, off=0.0, edge=0.0014, depth=0.012, step=0.022, tol=7.0, 
         # orientación
         g = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); s = np.sign(np.sum(np.einsum('ij,ij->i', g, N[f[:, 0]])))
         if s < 0: f = f[:, ::-1]
-        o = off
-        if crown:
+        o = off if not callable(off) else 0.0
+        if callable(off):   # faceta inclinada: retranqueo variable y normales de la propia malla
+            Q = P + N * off(q)[:, None]; g = np.cross(Q[f[:, 1]] - Q[f[:, 0]], Q[f[:, 2]] - Q[f[:, 0]]); M = np.zeros_like(Q)
+            for i in range(3): np.add.at(M, f[:, i], g)
+            N2 = M / np.maximum(np.linalg.norm(M, axis=1, keepdims=True), 1e-15)
+        elif crown:
             from scipy.spatial import cKDTree
             dd = cKDTree(V).query(q)[0]; o = off + crown * (1 - np.exp(-dd / crown_w)); Q = P + N * o[:, None]
             g = np.cross(Q[f[:, 1]] - Q[f[:, 0]], Q[f[:, 2]] - Q[f[:, 0]]); M = np.zeros_like(Q)
@@ -285,3 +289,28 @@ def recess(B, dom, geom, depth, top=-0.001, draft=0.0, step=0.025, hmax=0.06):
             W.append(Mesh(np.vstack([A, C]), np.vstack([b, b]), F, np.vstack([r, r])))
         Fl.append(panel(B, dom, pg, off=-depth, edge=0, shrink=0, rim=False, hmax=hmax, tol=9))
     return cat(W), cat(Fl)
+
+
+
+class Nose:
+    """Frente o zaga x = f(|y|, z): cada sección es un polinomio par por y=0, .6 y .8 (suave por construcción).
+    rows = [(z, x0, dx6, dx8)]: x en el centro y retranqueo en y=.6 y y=.8."""
+    def __init__(s, x0, d6, d8, s0=.007, s1=.03, q=6):
+        s.c = Curve1D(x0, s0); s.a = Curve1D(d6, s1); s.b = Curve1D(d8, s1); s.q = q; s.M = np.linalg.inv(np.array([[.36, .6 ** q], [.64, .8 ** q]]))
+
+    def __call__(s, y, z):
+        y = np.minimum(np.abs(y), .98); a, b = s.a(z), s.b(z); return s.c(z) + (s.M[0, 0] * a + s.M[0, 1] * b) * y ** 2 + (s.M[1, 0] * a + s.M[1, 1] * b) * y ** s.q
+
+
+def tilt(*k):
+    """Retranqueo lineal: tilt((u, z, d), (u, z, d), (u, z, d)) -> d(u, z)."""
+    A = np.array([[a, b, 1] for a, b, _ in k], float); c = np.linalg.solve(A, [d for *_, d in k]); return lambda q: q[:, 0] * c[0] + q[:, 1] * c[1] + c[2]
+
+
+def stamp(poly, amp, blur, h=.004, **k):
+    """Relieve suave con planta poligonal en (|y|, z): amp dentro, rampa de ancho `blur`."""
+    from scipy.interpolate import RectBivariateSpline
+    import shapely
+    b = poly.bounds; Y = np.arange(-.02, b[2] + blur + .06, h); Z = np.arange(b[1] - blur - .06, b[3] + blur + .06, h); y, z = np.meshgrid(Y, Z, indexing='ij'); p = shapely.points(np.abs(y).ravel(), z.ravel())
+    d = np.where(shapely.contains(poly, p), 1, -1) * shapely.distance(poly.exterior, p); v = amp * sstep(d.reshape(y.shape), -blur / 2, blur / 2); f = RectBivariateSpline(Y, Z, gaussian_filter1d(gaussian_filter1d(v, 1.0, axis=0), 1.0, axis=1))
+    return lambda y, z: np.where((np.abs(y) < Y[-1]) & (z > Z[0]) & (z < Z[-1]), f.ev(np.clip(np.abs(y), Y[0], Y[-1]).ravel(), np.clip(np.broadcast_to(z, np.shape(y)), Z[0], Z[-1]).ravel()).reshape(np.shape(y)), 0.0)

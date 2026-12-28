@@ -17,6 +17,37 @@ class Car:
     def __init__(s, key, title, color, **mats):
         s.key, s.title = key, title; s.sc = Scene(lib(color, **mats), TEX, key); s.todo = []; s.cuts = []; s.panels = []
 
+    # ---- trazado sobre fotografías oficiales calibradas (solo números de cámara)
+    def cams(s, name, zooms):
+        import json, os, photo
+        d = json.load(open(os.path.join(os.path.dirname(__file__), 'cars', 'data', name + '.json'))); s.cam = {k: photo.Camera(v) for k, v in d.items()}; s.zoom = zooms
+
+    def px(s, view, pts, step=None, smooth=False):
+        """Puntos de una foto -> dominio P. La mitad cercana se dobla sobre y>0; lo que cruza el centro queda fuera de [sF, sB]."""
+        cam, k, x0, y0 = s.zoom[view]; p = np.asarray(pts, float); p = dens(p, step * k, smooth) if step else p; X = s.cam[cam].hit(s.B, p / k + [x0, y0]); q = s.B.toP(X); far = X[:, 1] > 1e-4
+        q[:, 0] = np.where(far, np.where(X[:, 0] < 1.2, 2 * s.B.sF - q[:, 0], 2 * s.B.sB - q[:, 0]), q[:, 0]); return q
+
+    def tr(s, view, pts, r=0.0, step=9, smooth=False):
+        """Polígono trazado en la foto, proyectado en la carrocería y recortado al semidominio."""
+        q = s.px(view, list(pts) + [pts[0]], step, smooth)
+        for c0, sg in ((s.B.sF, 1), (s.B.sB, -1)):   # simetría exacta: tangente horizontal al cruzar el plano central
+            d = (q[:, 0] - c0) * sg; near = d < .07
+            if d.min() < 0 and near.any() and not near.all():
+                ok = np.flatnonzero(~near); n = len(q)
+                for i in np.flatnonzero(near): e = np.minimum(abs(ok - i), n - abs(ok - i)); q[i, 1] = q[ok[np.argmin(e)], 1]
+        g = fix(Polygon(q)); g = (rounded(g, r) if r else g).intersection(box(s.B.sF, 0, s.B.sB, 2)); return s.whole(max(polys(g), key=lambda a: a.area))
+
+    def whole(s, g):
+        """Si la pieza llega al plano central, la completa con su mitad simétrica (así los retranqueos no dejan costura)."""
+        out = [unary_union([p.buffer(1e-5), m(p).buffer(1e-5)]).buffer(-1e-5) if t else p for p in polys(g) for t, m in [((p.bounds[0] < s.B.sF + 2e-3) or (p.bounds[2] > s.B.sB - 2e-3), s.mirF if p.bounds[0] < s.B.sF + 2e-3 else s.mirB)]]; return unary_union(out)
+
+    def brick(s, comp, q, w, h, d, mat='grille_black', lip='grille_lip', top=-.010, flat=.0):
+        """Pieza de parrilla en cuña: base ancha al fondo, frente estrecho con labio satinado."""
+        o, M = s.at('P', q); r = lambda a, z0, z1, n: [(-a, z0, n), (a, z0, n), (a, z1, n), (-a, z1, n)]
+        m = loft([r(w * .80, -h * .45, h * 1.05, -d), r(w * .64, -h * .30, h * .78, -d * .50), r(w * .50, -h * .20, h * .20, top - .002), r(w * .485, -h * .17, h * .15, top)], angle=20); s.sc.add(comp, mat, m.xf(M, o)); u = 2 * s.B.sF - q[0] if q[0] < s.B.xa else 2 * s.B.sB - q[0]
+        l = loft([r(w * .485, -h * .17, h * .15, top - .001), r(w * .480, -h * .16, h * .14, top + .0012), r(w * .468, -h * .13, h * .11, top + .0018)], angle=25); s.sc.add(comp, lip, l.xf(M, o))
+        if abs(u - q[0]) > 1e-3: s.sc.add(comp, mat, m.xf(M, o).mirror()); s.sc.add(comp, lip, l.xf(M, o).mirror())
+
     # ---- geometría del dominio
     def set_body(s, B, top_curves, bottom):
         """top_curves: lista de segmentos ('t'|'s'|'f'|'r'|'P', pts[, suave]) del borde superior (frente->trasera); bottom idem."""
@@ -93,6 +124,7 @@ class Car:
         out = []
         for p in polys(g):
             b = p.bounds
+            if b[0] < s.B.sF - 1e-3 or b[2] > s.B.sB + 1e-3: p = unary_union(polys(p.intersection(box(s.B.sF, 0, s.B.sB, 2)))); b = p.bounds
             if b[0] < s.B.sF + 2e-3: out.append((unary_union([p.buffer(1e-5), s.mirF(p).buffer(1e-5)]).buffer(-1e-5), True))
             elif b[2] > s.B.sB - 2e-3: out.append((unary_union([p.buffer(1e-5), s.mirB(p).buffer(1e-5)]).buffer(-1e-5), True))
             else: out.append((p, False))
@@ -111,7 +143,7 @@ class Car:
 
     def carve(s, g):
         """Reserva una zona: la quita de la chapa y devuelve la intersección."""
-        r = s.region.intersection(g); s.region = s.region.difference(g); return r
+        r = s.region.intersection(g); s.region = s.region.difference(g); return s.whole(r)
 
     def cut(s, *segs, smooth=False, w=GAP):
         for q in segs: s.cuts.append((LineString(s.B.pathP(*q) if isinstance(q[0], (list, tuple)) and isinstance(q[0][0], str) else dens(q, .012, smooth)), w))
@@ -193,7 +225,7 @@ class Car:
         """Alerón de techo: nace de la superficie en x0 y termina en tip; ys = semiancho."""
         Y = np.linspace(-ys, ys, n); k = np.abs(Y) / ys; X0 = np.full(n, x0); P0 = s.B.liftT(np.column_stack([X0, Y])); P1 = s.B.liftT(np.column_stack([X0 + .03, Y])); S = []
         for i in range(n):
-            z0 = P0[i, 2]; sl = np.clip((P1[i, 2] - z0) / .03, -.6, .1); xt = tip - tipk[0] * k[i] ** 3; zt = z0 - drop - tipk[1] * k[i] ** 2; L = xt - x0
+            z0 = P0[i, 2]; sl = np.clip((P1[i, 2] - z0) / .03, -.6, .1); xt = tip - tipk[0] * k[i] ** 3; zt = z0 - drop - tipk[1] * k[i] ** 3.2; L = xt - x0
             f = lambda u: z0 + sl * u * L * (1 - u) ** 2 + (zt - z0) * u ** 1.4
             up = [(x0 + u * L, f(u) + .0015) for u in (0, .15, .35, .6, .85, .97)]; lo = [(xt, zt - .006), (xt - .003, zt - th * .7), (xt - .02, zt - th), (xt - back, zt - th * .75), (x0 + .06, min(z0, zt) - .03 - th * .2), (x0, z0 - .03)]
             S.append(np.array([(a, Y[i], b) for a, b in up + lo]))
@@ -226,6 +258,35 @@ class Car:
             a = np.array([-sn, 0, c]); nn = N[i]; a = np.array([-sn * 1.0, 0, c]); a -= nn * (a @ nn); a /= np.linalg.norm(a); r = rrect(hh, th, .0055, 4)
             S.append(X[i] + nn * lift_ + np.outer(r[:, 0], a) + np.outer(r[:, 1], nn))
         s.sc.both(comp, mat, loft(np.array(S), angle=45))
+
+    def handle2(s, comp, p, q, h=.046, mat='paint', off=.026, key=True):
+        """Tirador de asa: base oval hundida, asa facetada separada de la chapa y remate con cerradura."""
+        p, q = np.array(p), np.array(q); d = q - p; L = np.linalg.norm(d); d /= L; m = np.array([-d[1], d[0]]); W = lambda a, b: p + d * a + m * b
+        el = Polygon([W(L * (.46 + .30 * np.cos(t)), h * (.05 + (.80 if np.sin(t) > 0 else .68) * np.sin(t))) for t in np.linspace(0, 2 * np.pi, 40, endpoint=False)])
+        el = el.intersection(s.region) if s.region.intersects(el) else el; s.region = s.region.difference(el.buffer(-.0004)); s.sc.both(comp, mat, panel(s.B, 'P', el, off=lambda g: .0004 - .024 * np.clip(1 - (((g - W(L * .46, h * .05)) @ d / (L * .30)) ** 2 + ((g - W(L * .46, h * .05)) @ m / (h * .74)) ** 2), 0, 1) ** .7, edge=.0012, depth=.002, hmax=.010, tol=20))
+        n = 36; t = np.linspace(0, 1, n); X = s.B.liftP(p + d * (t * L)[:, None]); N = s.B.normal(X); a = np.gradient(X, axis=0); a /= np.linalg.norm(a, axis=1, keepdims=True); b = np.cross(N, a); b *= np.sign(b[0] @ [0, 0, 1]); S = []
+        for i in range(n):
+            e = min(t[i] / .16, (1 - t[i]) / .10, 1); e = e ** .55 if e > 0 else 0; hh = h * (.30 + .24 * e) * (1 + .12 * t[i]); lift_ = off * (.12 + .88 * e); th = .011 + .006 * (1 - e); u = np.array([-.5, -.36, .30, .5, .5, .34, -.34, -.5]) * hh; w = np.array([-.15, .42, .5, .10, -.35, -.5, -.5, -.35]) * th
+            S.append(X[i] + N[i] * lift_ + np.outer(u, b[i]) + np.outer(w, N[i]))
+        s.sc.both(comp, mat, loft(np.array(S), angle=32))
+        if key and comp.endswith('delantera'):
+            for k_, r_, mt in ((.755, .0065, 'gloss_black'), (.89, .0070, 'chrome_dark')): j = int(k_ * n); o = X[j] + N[j] * (off + .0050); s.sc.both(comp, mt, prism(Point(0, 0).buffer(r_, 16), -.004, .0012, .0008).xf(np.column_stack([a[j], np.cross(N[j], a[j]), N[j]]), o))
+
+    def mirror2(s, x0, y0, y1, z0, z1, depth=.165, foot=(.66, 1.15), mat='paint', low='gloss_black', split=.40, n=28):
+        """Retrovisor: casco aerodinámico (cara trasera plana con cristal), franja negra inferior, intermitente y pie."""
+        cy, cz, w, h = (y0 + y1) / 2, (z0 + z1) / 2, y1 - y0, z1 - z0; xb = x0 + depth / 2; S = []
+        for t in np.r_[.02, 1 - np.cos(np.linspace(.22, np.pi / 2, 18))]:
+            k = (1 - (1 - t) ** 2.1) ** (1 / 2.1); a = np.linspace(0, 2 * np.pi, 64, endpoint=False); ca, sa = np.cos(a), np.sin(a); yy = np.sign(ca) * np.abs(ca) ** .72; zz = np.sign(sa) * np.abs(sa) ** .80
+            z = cz + zz * h / 2 * (.10 + .90 * k) * (1 - .16 * yy * k) + (1 - k) * h * .02; y = cy + yy * w / 2 * (.08 + .92 * k) - (1 - k) * w * .10; S.append(np.column_stack([np.full(64, xb - depth * (1 - t)) + .045 * (y - cy) / w * 1.0, y, z]))
+        S = np.array(S); o = np.array([x0, cy, cz]); m = orient(loft(np.concatenate([S[:1].mean(1, keepdims=True) + (S[:1] - S[:1].mean(1, keepdims=True)) * .02, S]) - o, angle=50, cap=False)).move(o); f = m.f; c3 = m.v[f].mean(1); zs = z0 + h * split - .10 * (c3[:, 1] - cy)
+        up = c3[:, 2] >= zs; s.sc.both('retrovisor', mat, Mesh(m.v, m.n, f[up])); lo_ = Mesh(m.v, m.n, f[~up]); s.sc.both('retrovisor', low, Mesh(lo_.v - lo_.n * .0015, lo_.n, lo_.f))
+        q = S[-1]; k2 = lambda k, d: o * [0, 1, 1] + (q - o * [0, 1, 1]) * [1, k, k] + [d, 0, 0]; s.sc.both('retrovisor', 'black_plastic', loft(np.array([q, k2(.985, .005), k2(.93, .005), k2(.90, -.010)]), cap=False, angle=35))
+        g = k2(.905, -.008); s.sc.both('retrovisor', 'mirror', facet(np.vstack([g, g.mean(0)]), np.array([[i, (i + 1) % 64, 64] for i in range(64)]) if True else None, 40))
+        zl = lambda y: z0 + h * split - .10 * (y - cy); ys = np.linspace(cy + w * .02, cy + w * .485, 26); P = []
+        A = m.v
+        for y in ys: d = (A[:, 1] - y) ** 2 + (A[:, 2] - zl(y)) ** 2; j = np.argsort(d + (A[:, 0] - A[:, 0].min()) * .0)[:3]; P.append(A[j].mean(0) * [1, 0, 0] + [0, y, zl(y)])
+        P = np.array(P); from scipy.ndimage import gaussian_filter1d as gf; P[:, 0] = gf(P[:, 0], 2, mode='nearest'); s.sc.both('retrovisor', 'led_soft', tube(P + [-.0002, .0002, 0], np.r_[.002, np.full(24, .0042), .002], 10))
+        yb = s.B.side([[foot[0], foot[1]]])[0, 1]; b0 = np.array([foot[0], yb - .015, foot[1]]); p = spath([b0, [foot[0] + .02, yb + .02, foot[1] - .006], [x0 - .005, y0 + w * .18, z0 + h * .16], [x0 + .01, y0 + w * .36, z0 + h * .20]], 14); s.sc.both('retrovisor', 'black_plastic', tube(p, np.linspace(.055, .040, 14), 20, r2=np.linspace(.018, .022, 14)))
 
     def mirror(s, x, z, w=.215, h=.150, d=.13, mat='paint', low='black_plastic', y=None, arm=.012, tilt=8, turn=True, shape=3.0, foot=(0, -.05)):
         """Retrovisor: carcasa, base negra, cristal e intermitente."""

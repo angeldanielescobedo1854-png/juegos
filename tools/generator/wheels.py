@@ -1,11 +1,13 @@
-"""Ruedas: neumático con tacos reales, llanta por diseño, disco, pinza y tuercas.
+"""Ruedas: neumático esculpido (flanco con inscripciones, hombros, surcos y laminillas) y llanta con
+radios en relieve a varios niveles, garganta, disco ventilado, pinza y tuercas.
 Plano de la rueda (a,b) = (derecha, arriba) vista desde fuera; exterior = +y."""
-import numpy as np
+import numpy as np, triangle as tr
+from scipy.spatial import cKDTree
 from shapely.geometry import Polygon, Point, LineString, box
 from shapely.affinity import rotate, translate, scale
 from shapely.ops import unary_union
-from surf import Mesh, cat, rounded
-from prims import lathe, prism, facet, ellipsoid, three_diamonds, tube, rrect
+from surf import Mesh, cat, rounded, ring, polys
+from prims import lathe, prism, facet, ellipsoid, three_diamonds, tube, rrect, text
 
 TOY = np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]], float)  # (a,b,h) -> x=-a, z=b, y=h: se lee igual desde fuera en ambos lados
 
@@ -13,124 +15,173 @@ TOY = np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]], float)  # (a,b,h) -> x=-a, z=
 def pol(*p): return Polygon([(r * np.cos(np.radians(a)), r * np.sin(np.radians(a))) for r, a in p])
 def arc(r, a0, a1, n=14): return [(r, a) for a in np.linspace(a0, a1, n)]
 def spin(p, n, a0=0): return unary_union([rotate(p, a0 + 360 * k / n, origin=(0, 0)) for k in range(n)])
-def ann(a, b): return Point(0, 0).buffer(b, 64).difference(Point(0, 0).buffer(a, 64))
+def ann(a, b): return Point(0, 0).buffer(b, 96).difference(Point(0, 0).buffer(a, 96))
 def bar(p, q, w0, w1):
     p, q = np.array(p, float), np.array(q, float); d = q - p; n = np.array([-d[1], d[0]]) / np.linalg.norm(d)
     return Polygon([p + n * w0 / 2, q + n * w1 / 2, q - n * w1 / 2, p - n * w0 / 2])
 
 
+def relief(geom, prof, zf, wall, step=.006, hmax=.016, angle=28):
+    """Pieza en relieve: prof = [(distancia al canto, caída)] desde el canto hacia dentro; wall = profundidad del costado."""
+    out = []; pf = np.array(prof, float)
+    for pg in polys(geom):
+        rs = [ring(pg.exterior, step)] + [ring(h, step) for h in pg.interiors]; rs = [r for r in rs if len(r) >= 3]; nb = len(rs)
+        for d in pf[1:, 0]:
+            for ip in polys(pg.buffer(-d, join_style=2, mitre_limit=2)):
+                rs += [r for r in [ring(ip.exterior, step)] + [ring(h, step) for h in ip.interiors] if len(r) >= 3]
+        V = np.concatenate(rs); seg = []; k = 0
+        for r in rs: n = len(r); seg += [[k + i, k + (i + 1) % n] for i in range(n)]; k += n
+        dc = dict(vertices=V, segments=np.array(seg)); hs = [Polygon(h).representative_point().coords[0] for h in pg.interiors if Polygon(h).area > 1e-9]
+        if hs: dc['holes'] = np.array(hs)
+        T = tr.triangulate(dc, 'pq18a%.8fYY' % (hmax ** 2 * .43)); q, f = T['vertices'], T['triangles']
+        bd = np.concatenate([np.array([pg.exterior.interpolate(t).coords[0] for t in np.arange(0, pg.exterior.length, step / 4)])] + [np.array([h.interpolate(t).coords[0] for t in np.arange(0, h.length, step / 4)]) for h in pg.interiors])
+        dd = cKDTree(bd).query(q)[0]; dd[dd < step / 7] = 0; z = zf(q[:, 0], q[:, 1]) - np.interp(dd, pf[:, 0], pf[:, 1])
+        a_, b_ = q[f[:, 1]] - q[f[:, 0]], q[f[:, 2]] - q[f[:, 0]]; f = np.where((a_[:, 0] * b_[:, 1] - a_[:, 1] * b_[:, 0] < 0)[:, None], f[:, ::-1], f)
+        out.append(facet(np.column_stack([q, z]), f, angle)); k = 0
+        for r in rs[:nb]:
+            n = len(r); zz = z[k:k + n]; k += n; j = np.arange(n); jj = (j + 1) % n; t = np.roll(r, -1, 0) - np.roll(r, 1, 0); nn = np.stack([t[:, 1], -t[:, 0]], 1); nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-12)
+            v = np.vstack([np.column_stack([r, zz]), np.column_stack([r + nn * wall * .10, zz - wall])]); F = np.vstack([np.stack([j, j + n, jj], 1), np.stack([jj, j + n, jj + n], 1)])
+            g = np.cross(v[F[:, 1]] - v[F[:, 0]], v[F[:, 2]] - v[F[:, 0]]); F = F if np.sum(g[:, :2] * nn[F[:, 0] % n]) > 0 else F[:, ::-1]; w = facet(v, F, 40)
+            out.append(w)
+    return cat(out)
+
+
 def design(k):
-    """-> (base oscura, cara mecanizada) en unidades de radio de llanta."""
-    hub = Point(0, 0).buffer(.25, 32); lip = ann(.93, 1.0); disc = Point(0, 0).buffer(.99, 64)
-    if k == 'swirl5':        # Outlander Sport 18"
-        m = Polygon([(.15, -.215), (.225, -.27), (.15, -.965), (-.235, -.94)])
-        d = Polygon([(-.05, -.18), (.3, -.15), (.46, -.42), (.34, -.93), (-.27, -.96)])
-        s = Polygon([(.30, -.30), (.42, -.48), (.36, -.78), (.24, -.70)])
-        return unary_union([hub, lip, spin(d, 5).difference(spin(s, 5))]), rounded(spin(m, 5), .008).intersection(disc)
-    if k == 'y6':            # L200 2027, acero plateado
-        w1 = rounded(Polygon([(.45, -.085), (.45, .085), (.60, .135), (.86, .135), (.86, -.135), (.60, -.135)]), .03)
-        w2 = rounded(Polygon([(.60, 0), (.87, .115), (.87, -.115)]).buffer(.012), .02)
-        b = Point(0, 0).buffer(1, 64).difference(unary_union([spin(w1, 6), spin(w2, 6, 30)])); return b, None
+    """-> capas [(nivel, material, polígono, tipo de canto)] en unidades de radio de llanta. nivel: metros bajo el plano exterior."""
+    hub = Point(0, 0).buffer(.255, 48); lip = ann(.925, 1.0); disc = Point(0, 0).buffer(.99, 96); R = lambda p, r=.012: rounded(p, r)
+    if k == 'swirl5':        # Outlander Sport 18": hoja mecanizada que se abre hacia el aro + faceta gris + fondo negro
+        rt = lambda q, a: [(x * np.cos(np.radians(a)) - y * np.sin(np.radians(a)), x * np.sin(np.radians(a)) + y * np.cos(np.radians(a))) for x, y in q]; ar = lambda r, a, b, n=12: [(r * np.cos(np.radians(x)), r * np.sin(np.radians(x))) for x in np.linspace(a, b, n)]
+        ven = Polygon([(-.243, .06), (-.243, .814), (-.036, .966)] + ar(.968, 91.5, 58.5) + [(.500, .722), (-.040, .372), (-.150, .115)])                    # hueco entre hojas
+        op = R(Polygon([(-.085, .335), (-.048, .545), (.030, .700), (.115, .775), (.300, .765), (.420, .700), (.47, .69), (-.02, .372)]), .012).intersection(ven)     # calado
+        core = unary_union([Point(0, 0).buffer(.215, 48), spin(Point(-.147, .192).buffer(.085, 24), 5)]); face = Point(0, 0).buffer(.988, 128).difference(spin(ven, 5)).difference(core.buffer(.004)); cr = Point(0, 0).buffer(.845, 96)
+        lean = lambda s0, s1: (lambda a, b: s0 * np.clip(((np.degrees(np.arctan2(b, a)) - 107) % 72) / 40 - .5, -.6, .6) + s1 * np.clip(np.hypot(a, b) / .2348 - .845, 0, 1))
+        return [(.020, 'd', unary_union([core, spin(ven.buffer(.03).difference(op), 5)]).intersection(Point(0, 0).buffer(.975, 96)), 's'), (.010, 'd', spin(ven.difference(ven.intersection(Polygon([(-.17, 0), (-.17, .775), (.0, .895), (.6, .85), (.6, 0)]))).buffer(-.004), 5), 'b'),
+                (.012, 'd', core.buffer(-.004), 'r'), (0, 'f', face.intersection(cr.buffer(-.0012)), 'b', lean(.0075, 0)), (0, 'f', face.difference(cr.buffer(.0012)), 'b', lean(.0045, -.050))]
+    if k == 'y6':            # L200 2027 (acero, 6 radios en Y)
+        w1 = R(Polygon([(.45, -.085), (.45, .085), (.60, .135), (.86, .135), (.86, -.135), (.60, -.135)]), .03); w2 = R(Polygon([(.60, 0), (.87, .115), (.87, -.115)]).buffer(.012), .02)
+        return [(0, 'f', Point(0, 0).buffer(1, 96).difference(unary_union([spin(w1, 6), spin(w2, 6, 30)])), 'r')]
     if k == 'm12':           # L200 2026 / GSR 18"
-        w = rounded(Polygon([(.40, -.03), (.40, .03), (.88, .115), (.88, -.115)]), .02)
-        n = rounded(Polygon([(.66, -.012), (.66, .012), (.86, .03), (.86, -.03)]), .008)
-        b = Point(0, 0).buffer(1, 64).difference(spin(w, 12)); m = ann(.36, .955).difference(spin(w.buffer(.018), 12)).difference(spin(n, 6, 15)); return b, m
-    if k == 'blade5':        # Outlander 20"
-        m = rounded(Polygon([(.24, -.085), (.24, .085), (.955, .135), (.965, -.10)]), .012)
-        w = rounded(pol((.36, 33), (.36, 39), (.90, 50), (.90, 23)), .015)
-        f0 = rounded(pol((.30, 30), (.30, 42), (.80, 54), (.95, 49), (.95, 24), (.80, 19)), .012); f = f0.difference(rounded(f0.buffer(-.045), .01))
-        d = unary_union([hub, lip, spin(m.buffer(.03), 5), spin(f0.difference(f0.buffer(-.07)), 5)])
-        return rotate(d, 12, origin=(0, 0)), rotate(unary_union([spin(m, 5), spin(f.buffer(-.006), 5)]), 12, origin=(0, 0))
-    if k == 'hook5':         # PHEV
-        m = rounded(Polygon([(-.10, -.165), (-.07, -.235), (-.93, -.225)] + [(.965 * np.cos(np.radians(a)), .965 * np.sin(np.radians(a))) for a in np.linspace(192, 146, 16)] +
-                    [(.86, 146)][:0] + [(.84 * np.cos(np.radians(a)), .84 * np.sin(np.radians(a))) for a in (147, 152, 160, 168, 180)] + [(-.80, -.14)]), .008)
+        w = R(Polygon([(.40, -.03), (.40, .03), (.88, .115), (.88, -.115)]), .02); n = R(Polygon([(.66, -.012), (.66, .012), (.86, .03), (.86, -.03)]), .008)
+        return [(.006, 'd', Point(0, 0).buffer(1, 96).difference(spin(w, 12)), 's'), (0, 'f', ann(.34, .955).difference(spin(w.buffer(.020), 12)).difference(spin(n, 6, 15)), 'r')]
+    if k == 'blade5':        # Outlander 20": 5 hojas anchas + 5 marcos finos
+        m = R(Polygon([(.24, -.085), (.24, .085), (.955, .135), (.965, -.10)]), .012); f0 = R(pol((.30, 30), (.30, 42), (.80, 54), (.95, 49), (.95, 24), (.80, 19)), .012); f = f0.difference(R(f0.buffer(-.045), .01))
+        d = unary_union([hub, lip, spin(m.buffer(.03), 5), spin(f0.difference(f0.buffer(-.07)), 5)]); r = lambda g: rotate(g, 12, origin=(0, 0))
+        return [(.012, 'd', r(d), 's'), (.004, 'f', r(spin(f.buffer(-.006), 5)), 'b'), (0, 'f', r(spin(m, 5)), 'b', 5, 12, .004)]
+    if k == 'hook5':         # PHEV 20"
+        ar = lambda q, a, b, n: [(q * np.cos(np.radians(x)), q * np.sin(np.radians(x))) for x in np.linspace(a, b, n)]
+        m = R(Polygon([(-.10, -.165), (-.07, -.235), (-.93, -.225)] + ar(.965, 192, 146, 16) + ar(.84, 147, 180, 6) + [(-.80, -.14)]), .008)
         d1 = bar((-.12, 0), (-.93, .17), .12, .10); d2 = bar((-.45, .03), (-.80, .50), .08, .08)
-        return unary_union([hub, lip, spin(m.buffer(.025), 5), spin(d1, 5, -22), spin(d2, 5, -22)]).intersection(disc), spin(m, 5)
+        return [(.014, 'd', unary_union([hub, lip, spin(d1, 5, -22), spin(d2, 5, -22)]).intersection(disc), 's'), (.006, 'd', spin(m.buffer(.022), 5).intersection(disc), 's'), (0, 'f', spin(m, 5), 'b')]
     if k == 'tri5':          # Xpander Cross 17"
-        a = bar((.05, .12), (-.02, .96), .13, .20); b = bar((.03, .50), (.44, .86), .15, .17); c = bar((.0, .60), (-.30, .90), .07, .10)
-        m = unary_union([spin(a, 5), spin(b, 5), spin(c, 5)]); base = unary_union([hub, lip, m.buffer(.02)])
-        return base.intersection(Point(0, 0).buffer(1, 64)), rounded(unary_union([m, ann(.90, .965)]).intersection(ann(.2, .965)), .01)
+        a = bar((.05, .12), (-.02, .96), .13, .20); b = bar((.03, .50), (.44, .86), .15, .17); c = bar((.0, .60), (-.30, .90), .07, .10); m = unary_union([spin(a, 5), spin(b, 5), spin(c, 5)])
+        return [(.007, 'd', unary_union([hub, lip, m.buffer(.022)]).intersection(Point(0, 0).buffer(1, 96)), 's'), (0, 'f', R(unary_union([m, ann(.90, .965)]).intersection(ann(.2, .965)), .01), 'r')]
     if k == 'turb5':         # Xpander
-        t = lambda r, a: (r, a); p = [(.20, 60), (.45, 72), (.70, 78), (.95, 78)] + arc(.95, 78, 118, 8) + [(.78, 112), (.55, 104), (.20, 110)]
-        w = rounded(pol((.52, 86), (.80, 92), (.84, 107), (.60, 99)), .01)
-        return unary_union([hub, lip, rounded(spin(pol(*p), 6).difference(spin(w, 6)), .012)]), None
+        p = [(.20, 60), (.45, 72), (.70, 78), (.95, 78)] + arc(.95, 78, 118, 8) + [(.78, 112), (.55, 104), (.20, 110)]; w = R(pol((.52, 86), (.80, 92), (.84, 107), (.60, 99)), .01)
+        return [(0, 'f', unary_union([hub, lip, R(spin(pol(*p), 6).difference(spin(w, 6)), .012)]), 'r')]
     if k == 'multi8':        # Mirage G4 15"
         b1 = bar((.18, .055), (.96, .075), .055, .07); b2 = bar((.18, -.055), (.96, -.075), .055, .07)
-        return unary_union([Point(0, 0).buffer(.30, 32), ann(.91, 1), spin(b1, 8), spin(b2, 8), spin(bar((.62, .05), (.95, .20), .035, .05), 8), spin(bar((.62, -.05), (.95, -.20), .035, .05), 8)]), None
+        return [(0, 'f', unary_union([Point(0, 0).buffer(.30, 48), ann(.91, 1), spin(b1, 8), spin(b2, 8), spin(bar((.62, .05), (.95, .20), .035, .05), 8), spin(bar((.62, -.05), (.95, -.20), .035, .05), 8)]), 'r')]
     raise KeyError(k)
 
 
-def tyre(R, rr, w, kind='road'):
-    """Perfil torneado + tacos independientes."""
-    h = w / 2; g = .008 if kind == 'road' else .011; s = R - rr
-    P = [(rr - .004, -h * .80), (rr + .006, -h * .88), (rr + .014, -h * .90), (rr + s * .22, -h * .97), (rr + s * .45, -h * 1.0), (rr + s * .62, -h * .985), (rr + s * .64, -h * .995), (rr + s * .67, -h * .975),
-         (rr + s * .82, -h * .925), (R - s * .10 - .002, -h * .86), (R - g - .003, -h * .78), (R - g, -h * .60)]
-    P = P + [(R - g, -h * .2), (R - g, h * .2)] + [(r, -y) for r, y in P[::-1]]
-    base = lathe(P, 96, 40)
-    n = 60 if kind == 'road' else 42; V, F = [], []; k = 0
-    ribs = [(-.80, -.50, .35), (-.44, -.17, -.3), (-.11, .11, 0), (.17, .44, .3), (.50, .80, -.35)] if kind == 'road' else [(-.86, -.46, .25), (-.38, -.05, -.35), (.05, .38, .35), (.46, .86, -.25)]
-    gap = .16 if kind == 'road' else .26
-    for ia, (y0, y1, sk) in enumerate(ribs):
+EDGE = dict(s=[(0, .0022), (.0010, .0007), (.0022, 0)], b=[(0, .0011), (.0006, .0002), (.0012, 0)], r=[(0, .0070), (.0012, .0040), (.0030, .0018), (.0060, .0005), (.0100, 0)])
+
+
+def tyre(R, rr, w, kind='road', size='225/50R18'):
+    """Carcasa torneada + tacos de hombro + bandas con laminillas + inscripciones en relieve."""
+    h = w / 2; g = .0075 if kind == 'road' else .010; s = R - rr; rb = R - g
+    side = [(rr - .004, -h * .78), (rr + .003, -h * .865), (rr + .010, -h * .895), (rr + .0135, -h * .900), (rr + .0145, -h * .915), (rr + .018, -h * .945), (rr + .022, -h * .948), (rr + .025, -h * .935),
+            (rr + s * .30, -h * .972), (rr + s * .42, -h * .994), (rr + s * .52, -h * 1.0), (rr + s * .60, -h * .994), (rr + s * .61, -h * 1.003), (rr + s * .625, -h * 1.003), (rr + s * .635, -h * .986), (rr + s * .74, -h * .955), (rr + s * .80, -h * .930)]
+    P = side + [(R - s * .13 - .002, -h * .885), (rb - .007, -h * .83), (rb - .0015, -h * .74), (rb, -h * .55), (rb, 0)]; P = P + [(r, -y) for r, y in P[-2::-1]]
+    out = [outward(lathe(P, 128, 32))]
+    # bandas de rodadura: (y0, y1, inclinación, tacos, ancho de surco transversal)
+    road = kind == 'road'; n = 68 if road else 40
+    ribs = [(-.985, -.545, .55, 1), (-.475, -.185, -.55, 1), (-.115, .115, .0, 1), (.185, .475, .55, 1), (.545, .985, -.55, 1)] if road else [(-1.0, -.50, .30, 1), (-.42, -.05, -.45, 1), (.05, .42, .45, 1), (.50, 1.0, -.30, 1)]
+    gap = .13 if road else .24; V, F = [], []; k = 0; side_y = np.array(side); 
+    def surf(yh):   # radio de la banda en función de |y|/h: corona suave y caída en el hombro
+        a = np.abs(yh); return R - .0035 * (a / .8) ** 2 - .055 * np.clip((a - .72) / .28, 0, None) ** 2.2 * (s / .115)
+    for ia, (y0, y1, sk, _) in enumerate(ribs):
+        ny = 7 if ia in (0, len(ribs) - 1) else 3; ys = np.linspace(y0, y1, ny); of = .5 * (ia % 2)
         for i in range(n):
-            c = i + (.5 if ia % 2 else 0) * 1.0
-            for (u0, u1) in [(c + gap / 2, c + 1 - gap / 2)]:
-                ys = np.array([y0, (y0 + y1) / 2, y1]) * h; q = []
-                for lev, dr, ins in ((0, -g * 1.3, 0), (1, -.0006, .0), (2, .0006, .012)):
-                    for j, y in enumerate(ys):
-                        t = (y / h - (y0 + y1) / 2) * sk * 2.2; drop = .010 * max(0, abs(y / h) - .55) / .3
-                        for m, u in enumerate((u0 + ins, (u0 + u1) / 2, u1 - ins)):
-                            a = 2 * np.pi * (u + t) / n; r = R + dr - drop; q.append((r * np.cos(a), y * (1 - ins * .6), r * np.sin(a)))
-                V += q
-                T = lambda l, j, m: k + l * 9 + j * 3 + m
-                for j in range(2):
-                    for m in range(2): a, b, c2, d = T(2, j, m), T(2, j, m + 1), T(2, j + 1, m), T(2, j + 1, m + 1); F += [(a, b, c2), (b, d, c2)]
-                lp = [(0, 0), (0, 1), (0, 2), (1, 2), (2, 2), (2, 1), (2, 0), (1, 0)]
-                for e in range(8):
-                    (j0, m0), (j1, m1) = lp[e], lp[(e + 1) % 8]
-                    for l in (0, 1): a, b, c2, d = T(l, j0, m0), T(l, j1, m1), T(l + 1, j0, m0), T(l + 1, j1, m1); F += [(a, b, c2), (b, d, c2)]
-                k += 27
-    V = np.array(V); F = np.array(F); ce = V.reshape(-1, 27, 3).mean(1).repeat(np.bincount(np.array(F)[:, 0] // 27), 0)
-    g_ = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); bad = np.einsum('ij,ij->i', g_, V[F].mean(1) - ce * np.array([.97, .97, .97])) < 0; F[bad] = F[bad][:, ::-1]
-    return cat([base if _out(base) else flip(base), facet(V, F, 40)])
+            nsub = 2 if (road or i % 2) else 2   # cada taco lleva una laminilla fina
+            c0, c1 = i + of + gap / 2, i + of + 1 - gap / 2; mid = (c0 + c1) / 2; sp = .018
+            for u0, u1 in ((c0, mid - sp), (mid + sp, c1)):
+                q = []; lev = [(-g * 1.25, 0.0), (-.0011, .0), (.0, .022)]
+                for dr, ins in lev:
+                    for j, yh in enumerate(ys):
+                        yy = np.clip(yh, y0 + ins * .9, y1 - ins * .9); t = (yh - (y0 + y1) / 2) * sk * 1.6
+                        r = surf(yh) + (dr if abs(yh) < .9 else dr * .5)
+                        for u in (u0 + ins, u1 - ins): a = 2 * np.pi * (u + t) / n; yv = yy * h * (.93 if abs(yh) > .97 else 1) * .97; q.append((r * np.cos(a), yv, r * np.sin(a)))
+                V += q; T = lambda l, j, m: k + l * ny * 2 + j * 2 + m
+                for j in range(ny - 1): a, b, c2, d = T(2, j, 0), T(2, j, 1), T(2, j + 1, 0), T(2, j + 1, 1); F += [(a, b, c2), (b, d, c2)]
+                lp = [(j, 0) for j in range(ny)] + [(j, 1) for j in range(ny - 1, -1, -1)]
+                for e in range(len(lp)):
+                    (j0, m0), (j1, m1) = lp[e], lp[(e + 1) % len(lp)]
+                    for l in (0, 1): a, b, c2, d = T(l, j0, m0), T(l, j1, m1), T(l + 1, j0, m0), T(l + 1, j1, m1); F += [(a, c2, b), (b, c2, d)]
+                k += ny * 6
+    V = np.array(V); F = np.array(F); m = facet(V, F, 38); c = m.v[m.f]; g_ = np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]); cen = c.mean(1)
+    rad = cen * [1, 0, 1]; topf = np.abs(np.einsum('ij,ij->i', g_, rad)) > .75 * np.linalg.norm(g_, axis=1) * np.linalg.norm(rad, axis=1)
+    if np.sum(np.einsum('ij,ij->i', g_[topf], rad[topf])) < 0: m = flip(m)
+    out.append(m)
+    # inscripciones y estrías en ambos flancos (geometría en relieve)
+    r_at = lambda r: np.interp(r, [a for a, _ in side], [-b for _, b in side])
+    def wrap(geom, r0, a0, up=1, dh=.0013):
+        t = prism(geom, -.0006, dh, .00015, step=.0035); v = t.v; rad = r0 + v[:, 1] * up; an = np.radians(a0) - up * v[:, 0] / r0
+        return facet(np.column_stack([-rad * np.cos(an), r_at(rad) + v[:, 2], rad * np.sin(an)]), t.f, 30)
+    L = []; hl = min(.0135, s * .125); r1 = rr + s * .40
+    for a0, tx in ((90, size), (270, size), (0, 'RADIAL TUBELESS'), (180, 'STEEL BELTED')): L.append(wrap(text(tx, hl if tx == size else hl * .55, spacing=.0016), r1 + (0 if tx == size else -.0), a0, 1))
+    for a0 in (45, 135, 225, 315):
+        for d in np.arange(-13, 13.1, .85): L.append(wrap(box(-.0004, -hl * .45, .0004, hl * .45), r1, a0 + d, 1, .0005))
+    t = cat(L); t = t if _facing(t) else flip(t); out += [t, t.xf(np.diag([-1., -1, 1]))]
+    return cat(out)
 
 
+def _facing(m): c = m.v[m.f]; g = np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]); return g[:, 1].sum() > 0
 def _out(m):
     a, b, c = (m.v[m.f[:, i]] for i in range(3)); return np.sum(np.einsum('ij,ij->i', a, np.cross(b, c))) > 0
 def flip(m): return Mesh(m.v, -m.n, m.f[:, ::-1], m.uv)
-
-
 def outward(m): return m if _out(m) else flip(m)
 
 
-def build(scene, comp, R, rim, width, kind, tread='road', face='wheel_silver', dark='wheel_dark', lugs=5, dish=.022, cap='wheel_dark'):
+def build(scene, comp, R, rim, width, kind, tread='road', face='wheel_silver', dark='wheel_dark', lugs=5, dish=.030, cap='wheel_dark', mid='wheel_mid', size='225/50R18'):
     """rim = radio visible de llanta. Añade todas las piezas a `comp` (origen en el buje)."""
-    scene.add(comp, 'tire', tyre(R, rim + .004, width, tread))
-    y1 = width / 2 * .80      # plano exterior de la llanta
-    # aro: labio + canal interior
-    lip = [(rim * .945, y1 - .020), (rim * .955, y1 - .004), (rim * .975, y1 + .001), (rim + .004, y1 + .002), (rim + .009, y1 - .002), (rim + .009, y1 - .012), (rim, y1 - .016)]
-    scene.add(comp, face if kind in ('y6', 'multi8', 'turb5') else 'wheel_lip' if face != 'wheel_black' else 'wheel_black', outward(lathe(lip + [(rim * .93, y1 - .016)], 96, 40)))
-    inn = [(rim * .945, y1 - .012), (rim * .93, y1 - .05), (rim * .90, y1 - .075), (rim * .90, -y1 + .03), (rim + .005, -y1), (rim + .005, -y1 + .02)]
-    b = lathe(inn, 72, 40); b = b if np.sum(np.einsum('ij,ij->i', b.n, -b.v * [1, 0, 1])) > 0 else flip(b); scene.add(comp, dark, b)
-    base, mach = design(kind); base = scale(base, rim * .965, rim * .965, origin=(0, 0)); 
-    zf = lambda a, b_: -dish * (1 - np.clip((a * a + b_ * b_) / rim ** 2, 0, 1)) ** 1.0 + .010 * np.exp(-(a * a + b_ * b_) / (rim * .22) ** 2)
-    solid = kind in ('y6', 'multi8', 'turb5')
-    m = prism(base, -.034, 0, .0035, step=.012, zf=zf, back='follow', hmax=.035); scene.add(comp, face if solid else dark, m.xf(TOY, (0, y1 - .010, 0)))
-    if mach is not None:
-        mach = scale(mach, rim * .965, rim * .965, origin=(0, 0)); m = prism(mach, -.004, 0, .0012, step=.010, zf=zf, back=False, hmax=.03); scene.add(comp, face, m.xf(TOY, (0, y1 - .0085, 0)))
-    yc = y1 - .010 - dish + .010
-    # buje, tapa y emblema
-    scene.add(comp, cap, outward(lathe([(0.0005, yc + .008), (.022, yc + .008), (.027, yc + .005), (.029, yc - .004)], 32, 30)))
-    scene.add(comp, 'chrome', prism(three_diamonds(.038), 0, .0015, .0004).xf(TOY, (0, yc + .0078, 0)))
-    pcd = .057 if lugs == 5 else .070
+    scene.add(comp, 'tire', tyre(R, rim + .004, width, tread, size)); y1 = width / 2 * .80; solid = kind in ('y6', 'multi8', 'turb5')
+    # aro: pestaña redondeada, asiento y garganta
+    lipm = face if solid else 'wheel_lip' if face != 'wheel_black' else 'wheel_black'
+    flush = kind in ('swirl5',)   # la cara mecanizada llega hasta el canto del aro
+    lip = [(rim * .925, y1 - .024), (rim * .935, y1 - .012), (rim * .952, y1 - .005), (rim * .970, y1 - .0005), (rim * .985, y1 + .0015), (rim + .001, y1 + .0025), (rim + .006, y1 + .0018), (rim + .0085, y1 - .001), (rim + .009, y1 - .012), (rim - .002, y1 - .018)]
+    if flush: lip = [(rim * .955, y1 - .040), (rim * .968, y1 - .012), (rim * .980, y1 - .0045), (rim * .988, y1 - .0010), *lip[5:]]; lipm = face
+    scene.add(comp, lipm, outward(lathe(lip, 128, 40)))
+    inn = [(rim * .930, y1 - .016), (rim * .915, y1 - .040), (rim * .885, y1 - .070), (rim * .875, y1 - .10), (rim * .885, -y1 + .05), (rim * .94, -y1 + .02), (rim + .005, -y1), (rim + .005, -y1 + .02)]
+    b = lathe(inn, 96, 40); b = b if np.sum(np.einsum('ij,ij->i', b.n, -b.v * [1, 0, 1])) > 0 else flip(b); scene.add(comp, 'wheel_barrel', b)
+    k = rim * (.988 if flush else .965)
+    def zf(a, b_): r2 = (a * a + b_ * b_) / rim ** 2; return -dish * np.clip(1 - r2, 0, 1) ** .8 + (.014 * np.exp(-r2 / .040) if not flush else .006 * np.exp(-(r2 / .06) ** 2))
+    for lev, mt, g, ed, *tw in design(kind):
+        mt = {'f': face, 'd': dark, 'g': mid}[mt]; wall = .042 if lev >= .010 or solid else .040 if ed == 'r' and lev == 0 and not any(x[1] == 'd' for x in design(kind)) else .012
+        zz = zf
+        if tw and callable(tw[0]): ex = tw[0]; zz = lambda a, b_: zf(a, b_) + ex(a, b_)
+        elif tw: n_, a0, am = tw; zz = lambda a, b_: zf(a, b_) + am * np.clip(((np.degrees(np.arctan2(b_, a)) - a0 + 180 / n_) % (360 / n_) - 180 / n_) / (90 / n_), -1.3, 1.3) * np.clip(np.hypot(a, b_) / rim, .3, 1)
+        m = relief(scale(g, k, k, origin=(0, 0)), EDGE[ed], zz, wall)
+        scene.add(comp, mt, m.xf(TOY, (0, y1 - .006 - lev, 0)))
+    yc = y1 - .006 - dish + .014 + (.0 if solid else -.002)
+    scene.add(comp, cap, outward(lathe([(0.0005, yc + .0105), (.018, yc + .0100), (.0245, yc + .0085), (.0275, yc + .0055), (.0285, yc + .001), (.0295, yc - .006)], 48, 30)))
+    scene.add(comp, 'chrome', prism(three_diamonds(.036), 0, .0014, .0004).xf(TOY, (0, yc + .0098, 0)))
+    pcd = .0572 if lugs == 5 else .0697 if lugs == 6 else .050
     for i in range(lugs):
-        a = np.pi / 2 + 2 * np.pi * i / lugs; c = np.array([pcd * np.cos(a), 0, pcd * np.sin(a)])
-        scene.add(comp, 'wheel_black', outward(lathe([(.0135, yc - .004 - .010), (.0135, yc - .0035), (.0115, yc - .0025)], 14, 30)).move(c))
-        hx = Polygon([(.0092 * np.cos(t), .0092 * np.sin(t)) for t in np.arange(6) * np.pi / 3]); scene.add(comp, 'chrome', prism(hx, -.012, .006, .0015).xf(TOY, c + [0, yc - .004, 0]))
-    # freno
-    rd = min(rim * .74, .165); yb = y1 - .085
-    scene.add(comp, 'brake_disc', outward(lathe([(.062, yb + .004), (rd - .004, yb + .004), (rd, yb + .002), (rd, yb - .018), (.062, yb - .018)], 72, 30)))
-    scene.add(comp, 'under', outward(lathe([(.0005, yb + .038), (.050, yb + .038), (.060, yb + .030), (.070, yb - .02), (.0005, yb - .02)], 40, 30)))
-    t = [(rd * 1.03, a) for a in np.linspace(150, 208, 10)] + [(rd * .62, a) for a in np.linspace(205, 153, 8)]
-    scene.add(comp, 'caliper', prism(rounded(pol(*t), .008), -.045, .024, .006).xf(TOY, (0, yb, 0)))
-    # válvula
-    va = np.radians(-70); scene.add(comp, 'tire', tube(np.array([[rim * .9 * np.cos(va), y1 - .03, rim * .9 * np.sin(va)], [rim * .87 * np.cos(va), y1 - .006, rim * .87 * np.sin(va)]]), .004, 8))
+        a = np.pi / 2 + 2 * np.pi * i / lugs; c = np.array([pcd * np.cos(a), 0, pcd * np.sin(a)]); y0 = y1 - .006 + zf(pcd, 0) - (0 if solid else .0095 if flush else .010)
+        scene.add(comp, 'wheel_black', outward(lathe([(.0155, y0 + .0005), (.0135, y0 + .0008), (.0125, y0 - .001), (.0120, y0 - .012)], 20, 30)).move(c))
+        hx = Polygon([(.0098 * np.cos(t), .0098 * np.sin(t)) for t in np.arange(6) * np.pi / 3]); scene.add(comp, 'chrome', prism(hx, -.014, .0045, .0016).xf(TOY, c + [0, y0, 0])); scene.add(comp, 'chrome', outward(lathe([(.0125, y0 - .006), (.0112, y0 - .0035), (.0098, y0 - .003)], 20, 30)).move(c))
+    # freno: disco ventilado con campana, pinza con puente y pastillas
+    rd = min(rim * .72, .163); yb = y1 - .088
+    for y in (yb, yb - .017): scene.add(comp, 'brake_disc', outward(lathe([(.078, y + .0035), (rd - .002, y + .0035), (rd, y + .002), (rd, y - .002), (rd - .002, y - .0035), (.078, y - .0035)], 96, 30)))
+    for a in np.arange(0, 360, 10): scene.add(comp, 'metal_dark', rbox_(.085, rd - .004, yb - .0085, .010, .004, a))
+    scene.add(comp, 'metal_dark', outward(lathe([(.0005, yb + .040), (.046, yb + .040), (.066, yb + .034), (.074, yb + .026), (.077, yb + .003), (.082, yb + .0036)], 56, 30)))
+    t = [(rd * 1.08, a) for a in np.linspace(152, 206, 12)] + [(rd * .66, a) for a in np.linspace(203, 155, 10)]
+    scene.add(comp, 'caliper', prism(rounded(pol(*t), .010), -.050, .026, .006, hmax=.02).xf(TOY, (0, yb, 0)))
+    for a in (165, 193): c = np.array([rd * .87 * np.cos(np.radians(a)), rd * .87 * np.sin(np.radians(a))]); scene.add(comp, 'caliper', prism(Point(*c).buffer(.017), .020, .031, .003).xf(TOY, (0, yb, 0)))
+    va = np.radians(-70); scene.add(comp, 'tire', tube(np.array([[rim * .9 * np.cos(va), y1 - .03, rim * .9 * np.sin(va)], [rim * .865 * np.cos(va), y1 - .006, rim * .865 * np.sin(va)]]), .004, 10))
+
+
+def rbox_(r0, r1, y, h, w, a):
+    from prims import rbox
+    c, s = np.cos(np.radians(a)), np.sin(np.radians(a)); return rbox(((r0 + r1) / 2, 0, 0), (r1 - r0, h, w), .0008, 1).xf(np.array([[c, 0, -s], [0, 1, 0], [s, 0, c]]), (0, y, 0))
