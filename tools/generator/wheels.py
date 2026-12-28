@@ -85,9 +85,11 @@ def design(k):
     if k == 'turb5':         # Xpander
         p = [(.20, 60), (.45, 72), (.70, 78), (.95, 78)] + arc(.95, 78, 118, 8) + [(.78, 112), (.55, 104), (.20, 110)]; w = R(pol((.52, 86), (.80, 92), (.84, 107), (.60, 99)), .01)
         return [(0, 'f', unary_union([hub, lip, R(spin(pol(*p), 6).difference(spin(w, 6)), .012)]), 'r')]
-    if k == 'multi8':        # Mirage G4 15"
-        b1 = bar((.18, .055), (.96, .075), .055, .07); b2 = bar((.18, -.055), (.96, -.075), .055, .07)
-        return [(0, 'f', unary_union([Point(0, 0).buffer(.30, 48), ann(.91, 1), spin(b1, 8), spin(b2, 8), spin(bar((.62, .05), (.95, .20), .035, .05), 8), spin(bar((.62, -.05), (.95, -.20), .035, .05), 8)]), 'r')]
+    if k == 'multi8':        # Mirage G4 15": 4 radios dobles en cruz y 4 diagonales partidos, punta mecanizada (medido en la vista lateral)
+        c_ = Polygon([(-.205, .28), (-.205, .97), (.205, .97), (.205, .28)]).difference(Polygon([(-.030, .955), (.030, .955), (.030, .90), (.082, .80), (.082, .36), (-.082, .36), (-.082, .80), (-.030, .90)]))
+        d_ = rotate(Polygon([(-.085, .32), (-.175, .97), (.175, .97), (.085, .32)]).difference(Polygon([(-.078, .945), (.078, .945), (.040, .66), (.011, .60), (.011, .36), (-.011, .36), (-.011, .60), (-.040, .66)])), 45, origin=(0, 0))
+        g = R(unary_union([Point(0, 0).buffer(.345, 48), spin(c_, 4), spin(d_, 4), ann(.950, .985)]).intersection(rim_).buffer(.010).buffer(-.010), .003); cr = Point(0, 0).buffer(.71, 96); lg = spin(Point(.243, 0).buffer(.088, 32), 4)
+        return [(.003, 'd', g.intersection(cr).difference(lg), 'r'), (0, 'f', g.difference(cr.buffer(.0015)), 'b')]
     raise KeyError(k)
 
 
@@ -152,10 +154,10 @@ def outward(m): return m if _out(m) else flip(m)
 
 def build(scene, comp, R, rim, width, kind, tread='road', face='wheel_silver', dark='wheel_dark', lugs=5, dish=.030, cap='wheel_dark', mid='wheel_mid', size='225/50R18'):
     """rim = radio visible de llanta. Añade todas las piezas a `comp` (origen en el buje)."""
-    scene.add(comp, 'tire', tyre(R, rim + .004, width, tread, size)); y1 = width / 2 * .80; solid = kind in ('y6', 'multi8', 'turb5')
+    scene.add(comp, 'tire', tyre(R, rim + .004, width, tread, size)); y1 = width / 2 * .80; solid = kind in ('y6', 'turb5')
     # aro: pestaña redondeada, asiento y garganta
     lipm = face if solid else 'wheel_lip' if face != 'wheel_black' else 'wheel_black'
-    flush = kind in ('swirl5', 'blade6', 'hook5', 'cross9', 'blade9')   # la cara mecanizada llega hasta el canto del aro
+    flush = kind in ('swirl5', 'blade6', 'hook5', 'cross9', 'blade9', 'multi8')   # la cara mecanizada llega hasta el canto del aro
     lip = [(rim * .925, y1 - .024), (rim * .935, y1 - .012), (rim * .952, y1 - .005), (rim * .970, y1 - .0005), (rim * .985, y1 + .0015), (rim + .001, y1 + .0025), (rim + .006, y1 + .0018), (rim + .0085, y1 - .001), (rim + .009, y1 - .012), (rim - .002, y1 - .018)]
     if flush: lip = [(rim * .955, y1 - .040), (rim * .968, y1 - .012), (rim * .980, y1 - .0045), (rim * .988, y1 - .0010), *lip[5:]]; lipm = face
     scene.add(comp, lipm, outward(lathe(lip, 128, 40)))

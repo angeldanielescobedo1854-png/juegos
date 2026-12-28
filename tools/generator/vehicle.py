@@ -192,7 +192,7 @@ class Car:
 
     def opening(s, comp, g, depth=.05, mat='grille_black', floor=None):
         for p, c in s.sym(g):
-            W, F = recess(s.B, 'P', p.buffer(-.0024), depth)
+            W, F = recess(s.B, 'P', p.buffer(-.0024), depth, hmax=.013 if floor == 'paint' else .06)
             for mt, m in ((mat, W), (floor or 'under', F)): s.sc.add(comp, mt, m) if c else s.sc.both(comp, mt, m)
 
     def at(s, dom, q, off=0.0):

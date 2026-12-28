@@ -1,84 +1,159 @@
-"""Mitsubishi Mirage G4 2026 (sedán)."""
+"""Mitsubishi Mirage G4 2026 (sedán).
+
+Carrocería ajustada por mínimos cuadrados a puntos triangulados en cinco vistas oficiales calibradas; los contornos
+están trazados en píxeles de esas vistas (S lateral, F y G tres cuartos delanteras, R y H traseras) y proyectados."""
 from vehicle import *
+WB, R = 2.55, .290
+K0 = dict(
+    Hc=[(-0.76, 0.700), (-0.7, 0.785), (-0.62, 0.838), (-0.5, 0.899), (-0.35, 0.945), (-0.1, 1.000), (0.12, 1.035), (0.3, 1.103), (0.48, 1.207), (0.68, 1.313), (0.88, 1.398), (1.05, 1.449), (1.25, 1.487), (1.55, 1.508), (1.85, 1.504), (2.1, 1.490), (2.3, 1.460), (2.5, 1.378), (2.7, 1.274), (2.88, 1.167), (3.02, 1.125), (3.18, 1.110), (3.36, 1.085)],
+    hx=[(-0.65, 0.074), (-0.2, 0.037), (0.3, -0.002), (0.8, -0.001), (1.4, 0.046), (2, 0.050), (2.6, 0.028), (3, 0.013), (3.3, 0.014)],
+    hw=[(-0.75, 0.707), (-0.4, 0.771), (0, 0.822), (0.5, 0.820), (1.3, 0.818), (2.1, 0.821), (2.6, 0.822), (3, 0.795), (3.4, 0.755)],
+    by=[(-0.6, 0.696), (-0.2, 0.732), (0.3, 0.759), (0.9, 0.783), (1.5, 0.753), (2.1, 0.718), (2.6, 0.713), (3, 0.678), (3.4, 0.612)],
+    low=[(-0.7, 0.724), (0, 0.779), (0.6, 0.774), (1.6, 0.768), (2.6, 0.783), (3.4, 0.732)],
+    tum=[(0.4, 0.299), (1.1, 0.349), (1.7, 0.401), (2.4, 0.466), (2.9, 0.522)],
+    f0=[(0.2, -0.747), (0.28, -0.816), (0.35, -0.816), (0.45, -0.845), (0.55, -0.855), (0.65, -0.823), (0.72, -0.701), (0.8, -0.726)],
+    f6=[(0.2, 0.137), (0.35, 0.189), (0.5, 0.231), (0.68, 0.222), (0.8, 0.180)],
+    f8=[(0.2, 0.367), (0.35, 0.325), (0.5, 0.283), (0.68, 0.274), (0.8, 0.311)],
+    r0=[(0.25, 3.395), (0.35, 3.471), (0.45, 3.453), (0.55, 3.459), (0.62, 3.458), (0.7, 3.440), (0.8, 3.396), (0.95, 3.396), (1.02, 3.367), (1.1, 3.328)],
+    r6=[(0.25, -0.051), (0.5, -0.047), (0.7, -0.061), (0.9, -0.098), (1.1, -0.122)],
+    r8=[(0.25, -0.104), (0.5, -0.066), (0.7, -0.092), (0.9, -0.212), (1.1, -0.288)],
+    bow=[(0.3, 0.127), (0.7, 0.117), (1.1, 0.118)],
+    bwr=[(2, 0.102), (2.5, 0.083), (3, 0.036)],
+    rc=[(0.2, 0.128), (0.6, 0.046), (0.9, 0.059), (1.1, 0.108)],
+    rt=[(-0.4, 0.057), (0.4, 0.052), (1.2, 0.052), (2.2, 0.039), (2.8, 0.040), (3.2, 0.046)])
+BELT = [(-1, .87), (-.2, .90), (.29, .925), (.533, .938), (.81, .967), (1.088, .996), (1.365, 1.019), (1.643, 1.040), (1.92, 1.059), (2.2, 1.076), (2.6, 1.09), (3.0, 1.09), (3.5, 1.07)]
+
+
+def body(K=K0):
+    belt = Curve1D(BELT, .05); c1 = lambda n, s=.08: Curve1D(K[n], s); Hc = c1('Hc', .018); hx = c1('hx', .07); hw, by, low, tum = c1('hw'), c1('by'), c1('low'), c1('tum'); bow, bwr = c1('bow', .1), c1('bwr', .1); rc, rt = c1('rc', .05), c1('rt', .1)
+    feats = [flare(0, .290, .345, .352, .020, .070, n=2.4), flare(WB, .290, .325, .346, .022, .070, n=2.4),
+             undercut([(.0, .730), (.222, .744), (.4, .768), (.593, .787), (.813, .805), (1.088, .840), (1.363, .877), (1.638, .903), (1.913, .924), (2.189, .945), (2.437, .963), (2.74, .970), (3.1, .972)], .016, .034, .15, .20, 2.95, .22),
+             crease([(.5, .39), (.812, .425), (1.086, .446), (1.36, .476), (1.635, .499), (1.91, .522), (2.116, .535), (2.4, .55)], .016, .05, .10, .60, 2.25, .25, r=.005),
+             crease([(2.70, .585), (2.909, .607), (3.352, .638), (3.6, .645)], .014, .05, .08, 2.85, 3.7, .15, r=.004)]
+    kw = Curve1D([(-1, .014), (2.2, .014), (2.55, .045), (3.6, .060)], .06)
+    def W(x, z):
+        b = belt(x); w0 = hw(x); v = np.clip((z - .62) / (b - .62), 0, 1); u = np.clip((.62 - z) / .38, 0, 1.6); w = w0 - (w0 - by(x)) * v ** 2.4 - (w0 - low(x)) * u ** 2.2
+        d = z - b; k = kw(x); p = k * np.logaddexp(0, d / k); w = w - tum(x) * p - .10 * p * p
+        for f in feats: w = w + f(x, z)
+        return w
+    W.guides = [g for f in feats for g in getattr(f, 'guides', [])] + [(belt, o, .28, 2.5) for o in (-.016, 0, .016, .034)]; W.arcs = [a for f in feats for a in getattr(f, 'arcs', [])]
+    B = Body(W, Nose(K['f0'], K['f6'], K['f8'], .006), Nose(K['r0'], K['r6'], [(z, min(b, a - .03)) for (z, a), (_, b) in zip(K['r6'], K['r8'])], .007), lambda x, y: Hc(x - bow(x) * y * y * sstep(x, -.08, .28) * (1 - sstep(x, .95, 1.3)) + bwr(x) * y * y * sstep(x, 1.9, 2.4)) - np.maximum(hx(x), .004) * (np.abs(y) / .6) ** 2.2,
+             lambda x, z: np.where(x < 1, .10, np.maximum(rc(z), .05)), lambda x: np.maximum(rt(x), .02 + .022 * sstep(x, 2.3, 2.95)), xa=-.30, ya=.46, xb=2.68, yb=.50, top_slope=Hc.d)
+    return B, belt, Hc
 
 
 def build(v):
-    c = Car('mirage-g4-2026', 'Mitsubishi Mirage G4 2026', '#c4070f', paint=dict(c='#c4070f', m=.30, r=.34))
-    pc = persp(1.072, 1.32, .75); WB, R = 2.55, .292
-    top = pc([(-.68, .62), (-.612, .640), (-.585, .700), (-.545, .765), (-.49, .820), (-.40, .878), (-.28, .925), (-.10, .974), (.10, 1.012), (.28, 1.052)])
-    rf = pc([(.34, 1.078), (.50, 1.168), (.70, 1.280), (.88, 1.360), (1.05, 1.405), (1.25, 1.428), (1.55, 1.438), (1.85, 1.430), (2.08, 1.408), (2.28, 1.362), (2.50, 1.280), (2.70, 1.192), (2.83, 1.137), (2.95, 1.104), (3.08, 1.082), (3.25, 1.064)])
-    Hc = Curve1D(top + rf, .014); hx = Curve1D([(-1, .06), (0, .055), (.30, .06), (.58, .11), (.85, .115), (1.10, .055), (2.0, .045), (2.35, .07), (2.7, .08), (2.95, .05), (3.4, .05)], .05)
-    fr = pc([(-.55, .20), (-.600, .255), (-.622, .310), (-.602, .345), (-.598, .40), (-.612, .50), (-.618, .585), (-.606, .625), (-.594, .665), (-.57, .72)]); Fz = Curve1D([(z, x) for x, z in fr], .010)
-    rr = pc([(3.16, .30), (3.29, .365), (3.338, .405), (3.342, .50), (3.340, .625), (3.325, .690), (3.268, .755), (3.245, .80), (3.228, .90), (3.200, .98), (3.196, 1.03), (3.205, 1.09)]); Rz = Curve1D([(z, x) for x, z in rr], .012)
-    hw = Curve1D([(-1.0, .73), (-.45, .795), (0, .812), (.7, .815), (1.6, .822), (2.55, .820), (3.0, .795), (3.5, .73)], .10)
-    belt = Curve1D([(-1, .86), (0, .93), (.6, .955), (1.4, 1.015), (2.2, 1.055), (2.6, 1.060), (3.6, 1.050)], .08)
-    feats = [flare(0, .292, .375, .405, .022, .055), flare(WB, .292, .375, .405, .026, .060),
-             undercut([(.0, .735), (.25, .752), (.9, .815), (1.4, .868), (2.0, .932), (2.45, .962), (3.1, .972)], .013, .010, .16, .12, 3.05, .25),
-             crease([(.3, .650), (.5, .690), (1.0, .730), (2.0, .772), (2.3, .770)], .012, .03, .14, .36, 2.28, .15, r=.004),
-             crease([(.6, .395), (.82, .410), (1.5, .465), (2.13, .522), (2.3, .535)], .016, .07, .10, .60, 2.25, .2, r=.004),
-             crease([(2.8, .575), (2.9, .592), (3.2, .625), (3.5, .640)], .012, .03, .08, 2.82, 3.6, .1, r=.004), dent(1.285, .782, .085, .036, .018), dent(2.255, .860, .085, .036, .018)]
-    W = bodyside(hw, belt, feats, zm=.60, low=.045, zl=.27, sh=.018, tum=.40, tum2=.12, ledge=.008); swp = Curve1D([(.2, .15), (.45, .16), (.65, .20), (.9, .28)], .03)
-    B = Body(W, lambda y, z: Fz(z) + swp(z) * (np.abs(y) / .77) ** 2.5, lambda y, z: Rz(z) - .11 * (np.abs(y) / .77) ** 2.4,
-             lambda x, y: Hc(np.where(x > .1, x - .15 * y * y * (1 - sstep(x, .8, 1.25)) + .10 * y * y * sstep(x, 1.9, 2.4), x)) - hx(x) * (y / .55) ** 2.0 * .55,
-             lambda x, z: np.where(x < 1, .10, .075), lambda x: .05 + .025 * sstep(x, .3, 1.0) - .040 * sstep(x, 2.5, 2.95), xa=-.24, ya=.46, xb=2.66, yb=.50, top_slope=Hc.d); c.B = B
-    sF, sB = B.sF, B.sB
-    hf = B.sp(('P', sF, .742), ('P', sF + .28, .748), ('f', .54, .790), ('s', -.42, .862), ('s', -.30, .888), ('s', -.17, .896), ('s', -.02, .912), ('s', .09, .955), ('s', .17, 1.000), ('s', .24, 1.030))
-    ye = Curve1D([(.31, .690), (.55, .630), (.85, .570), (1.2, .540), (1.8, .538), (2.15, .550), (2.5, .600), (2.8, .660), (3.12, .665)], .05)
-    c.topside(hf, ye, (.315, 3.135), lambda y: .300 + .13 * y * y, lambda y: .890 + .11 * y * y, roof=False, bow=.05)
-    c.set_body(B, [hf, *c.roofline()], [('f', [(0, .262), (.50, .262)]), ('s', [(-.46, .255), (-.32, .238), (0, .245), (2.5, .245), (2.86, .265)]), ('r', [(.52, .335), (0, .350)])])
-    # techo, luneta y tapa del maletero (dominio en planta)
-    sy = lambda g: unary_union([g, scale(g, 1, -1, origin=(0, 0))]).buffer(1e-5).buffer(-1e-5); Y = np.linspace(0, .95, 24)
-    bx0, bx1 = lambda y: 2.265 - .10 * y * y, lambda y: 2.845 - .16 * y * y; rp = c.roof_poly
-    BL = sy(Polygon([(bx0(y), y) for y in Y] + [(bx1(y), y) for y in Y[::-1]])).intersection(rp.buffer(-.030)); BL = rounded(BL, .03)
-    dk = sy(Polygon([(bx1(y) + .030, y) for y in Y] + [(9, .95), (9, 0)])).intersection(rp); rest = rp.difference(dk).difference(BL)
-    c.put('techo', 'paint', rest.buffer(-.003), dom='T', depth=.012, tol=5, hmax=.045); c.put('luneta', 'gloss_black', BL.buffer(-.003).difference(BL.buffer(-.035)), dom='T', off=-.003, depth=.010); c.put('luneta', 'glass', BL.buffer(-.031), dom='T', off=-.005, edge=0, shrink=0, rim=False)
-    dk2 = dk.buffer(-.003); c.put('maletero', 'paint', dk2, dom='T', depth=.012, tol=4)
-    A1, A2 = c.arch(0, .332, .345, .292, 2.1), c.arch(WB, .332, .342, .292, 2.1); a1, a2 = c.P(('s', A1)), c.P(('s', A2)); arches = unary_union([a1, a2]); c.region = c.region.difference(arches); c.well(A1, z0=.235); c.well(A2, z0=.235)
-    for a, b in ((.14, -.46), (-.38, -.14)): c.wiper('limpiaparabrisas', (.292 + .13 * a * a, a), (.55, b), w=.56)
-    win = lambda p, r=.02: rounded(Polygon(p), r)
-    up = c.P(('s', [(.40, 1.000), (.50, 1.062), (.70, 1.185), (.88, 1.278), (1.05, 1.342), (1.22, 1.370), (1.6, 1.378), (1.85, 1.370), (2.05, 1.348), (2.22, 1.306), (2.36, 1.240), (2.425, 1.182), (2.385, 1.122), (2.29, 1.082), (2.0, 1.058), (1.4, 1.014), (.80, .958), (.60, .940), (.31, .925), (.30, .940)])); dl = c.carve(up)
-    g0 = win([(.44, .955), (.555, .960), (.555, 1.060), (.545, 1.058)], .008); g1 = win([(.625, .975), (.625, 1.095), (.80, 1.205), (.98, 1.285), (1.18, 1.332), (1.420, 1.340), (1.395, 1.036)]); g2 = win([(1.555, 1.048), (1.585, 1.342), (1.85, 1.335), (2.03, 1.312), (2.120, 1.284), (2.118, 1.090)]); g3 = win([(2.180, 1.096), (2.180, 1.262), (2.30, 1.215), (2.365, 1.175), (2.325, 1.130), (2.265, 1.103)], .012)
-    gl = unary_union([g0, g1, g2, g3]); blk = dl.difference(gl.buffer(.0015))
-    for q in ([(1.482, 1.0), (1.508, 1.40)], [(.592, .92), (.590, 1.13)]): blk = blk.difference(LineString(q).buffer(.002))
-    c.put('marcos_ventanas', 'gloss_black', blk, off=-.001, depth=.010, tol=3.2, hmin=.006, hmax=.05)
-    for nm, g, m in (('cristal_delantero', g0, 'glass'), ('cristal_delantero', g1, 'glass'), ('cristal_trasero', g2, 'glass'), ('cristal_custodia', g3, 'glass_dark')): c.put(nm, m, g.buffer(.007), off=-.006, edge=0, shrink=0, rim=False)
-    # --- frontal
-    hl = c.carve(rounded(c.P(('f', [(.47, .668), (.60, .655)]), ('s', [(-.50, .690), (-.38, .728), (-.25, .806), (-.175, .872), (-.19, .884), (-.31, .876), (-.44, .848)]), ('f', [(.56, .778), (.49, .726)])), .003)); c.lamp('faro', hl, depth=.075, house='lamp_dark'); b = hl.bounds; H = hl.buffer(-.004); xm = b[0] + (b[2] - b[0]) * .45
-    c.raised('faro', 'lamp_chrome', H.difference(H.buffer(-.014)), -.05, -.008, .004); c.projector('faro', (b[0] + .175, .735), .036, off=-.02); c.raised('faro', 'lamp_chrome', H.buffer(-.02).intersection(box(b[0] + .235, .60, xm + .12, .9)), -.07, -.040, .006)
-    c.raised('faro', 'amber', H.buffer(-.018).intersection(c.P(('s', [(-.43, .70), (-.37, .86), (-.15, .90), (-.15, .70)]))), -.06, -.020, .005); c.raised('faro', 'led_white', H.intersection(translate(H, 0, -.012)).difference(translate(H, 0, -.018)).intersection(box(b[0], .6, xm + .1, .9)), -.05, -.012, .002)
-    gr = c.carve(c.P(('f', [(0, .640), (.42, .640), (.455, .672), (.475, .722), (0, .728)]))); c.opening('parrilla', gr, depth=.06); G = gr.buffer(-.002)
-    for z in (.655, .682, .709): c.raised('parrilla', 'gloss_black', box(sF - 1, z, sF + 1, z + .010).intersection(G), -.05, -.012, .003)
-    lo = c.carve(rounded(c.P(('f', [(0, .378), (.36, .378), (.47, .425), (.445, .560), (.40, .592), (0, .592)])), .004)); c.opening('parrilla', lo, depth=.075); G2 = lo.buffer(-.002)
-    for z in np.arange(.395, .59, .033): c.raised('parrilla', 'grille_black', box(sF - 1, z, sF + 1, z + .013).intersection(G2), -.055, -.014, .003)
-    for u in np.arange(-.44, .46, .08): c.raised('parrilla', 'grille_black', box(sF + u, .37, sF + u + .010, .60).intersection(G2), -.055, -.028, .002)
-    c.badge('emblema', (sF, .665), three_diamonds(.125), 'silver', .012, base=.000, bev=.002)
-    c.raised('parrilla', 'chrome', c.P(('f', [(.10, .632), (.43, .630), (.505, .560), (.505, .430), (.60, .362), (.60, .340), (.47, .400), (.482, .545), (.420, .612), (.10, .614)])), -.004, .012, .004)
-    vt = c.carve(rounded(c.P(('f', [(.575, .560), (.70, .556)]), ('s', [(-.515, .545), (-.495, .470), (-.505, .392), (-.54, .372)]), ('f', [(.66, .374), (.58, .430)])), .004)); c.opening('defensa_delantera', vt, depth=.045); b = vt.bounds; c.projector('faro', ((b[0] + b[2]) / 2, .490), .028, off=-.012); c.raised('defensa_delantera', 'chrome', c.P(('f', [(.60, .338), (.70, .336)]), ('s', [(-.53, .338), (-.49, .352), (-.50, .368), (-.53, .360)]), ('f', [(.70, .358), (.60, .360)])), -.002, .008, .003)
-    c.raised('defensa_delantera', 'paint', c.P(('f', [(0, .268), (.60, .270)]), ('s', [(-.50, .278), (-.44, .300), (-.50, .318)]), ('f', [(.62, .318), (0, .312)])), -.004, .020, .008); c.plate('matricula_delantera', (sF, .455), txt='MIRAGE G4', off=.014, h=.115)
-    # --- trasera
-    tl = c.carve(rounded(c.P(('s', [(3.02, .938), (3.10, .986)]), ('r', [(.66, .992), (.455, .985), (.435, .900), (.50, .845), (.68, .782)]), ('s', [(3.20, .792), (3.12, .862)])), .004)); c.lamp('piloto', tl, depth=.05, house='lamp_dark', lens='lens_red'); T_ = tl.buffer(-.006); b = tl.bounds
-    c.raised('piloto', 'lamp_chrome', T_.difference(T_.buffer(-.016)), -.04, -.016, .003); c.raised('piloto', 'tail_red', T_.buffer(-.022).intersection(box(b[0], .865, b[2], 1.0)), -.045, -.020, .004); c.raised('piloto', 'led_red', T_.buffer(-.022).intersection(box(b[0], .905, b[2], .918)), -.03, -.012, .002); c.raised('piloto', 'lamp_chrome', T_.buffer(-.022).intersection(box(b[0], .78, b[2], .858)), -.045, -.024, .004)
-    pr = c.carve(c.P(('r', [(0, .790), (.29, .790), (.32, .815), (.30, .950), (0, .950)]))); c.opening('maletero', pr, depth=.018, mat='paint', floor='paint'); c.plate('matricula_trasera', (sB, .872), off=-.010, txt='MIRAGE G4')
-    c.raised('maletero', 'chrome', c.P(('r', [(0, .957), (.34, .957), (.34, .978), (0, .978)])), 0, .012, .004); c.badge('emblema', (sB, 1.018), three_diamonds(.070), 'chrome', .006); c.badge('emblema', (sB - .395, .800), text('MIRAGE G4', .022), 'chrome', .003)
-    c.raised('defensa_trasera', 'black_plastic', c.P(('r', [(0, .335), (.48, .328), (.54, .395), (.50, .430), (0, .435)])), -.002, .006, .004); c.raised('defensa_trasera', 'red_plastic', c.P(('r', [(.56, .520), (.68, .524), (.68, .546), (.56, .542)])), 0, .006, .002)
-    # --- cortes
-    c.cut([('s', [(.405, .930), (.388, .82), (.385, .68), (.402, .50), (.430, .33), (.435, .24)], True)], [('s', [(1.480, 1.02), (1.462, .80), (1.452, .55), (1.448, .24)], True)], [('s', [(2.425, 1.180), (2.440, 1.05), (2.425, .92), (2.365, .75), (2.31, .64), (2.31, .50)], True)])
-    c.cut([('s', [(-.185, .87), (-.178, .91)])])
-    c.cut([('s', [(-.32, .77), (-.255, .69), (-.22, .56)], True)], [('s', [(.80, 1.23), (.83, 1.42)])], [('r', [(.62, 1.10), (.63, .98)])], [('r', [(.56, .82), (.555, .775), (.53, .752), (0, .748)])], [('s', [(3.185, .80), (3.10, .69), (2.94, .60), (2.82, .54)], True)])
-    lab = {'defensa_delantera': (-.50, .62), 'aleta_delantera': (.05, .80), 'puerta_delantera': (1.0, .60), 'puerta_trasera': (1.95, .60), 'costado_trasero': tuple(B.toP(B.side([[2.90, .90]]))[0]), 'defensa_trasera': (sB - .3, .60), 'maletero': (sB - .2, 1.03)}
-    c.finish_panels(lab, tol=5); c.underlay([arches, dl, gr, lo, hl, vt, tl, pr]); c.core(-.38, .50, .27, .68); c.core(2.95, .56, .32, .98)
-    c.sc.add('estructura', 'under', rbox((2.62, 0, .98), (.56, 1.10, .02), .006))
-    ff = Polygon(rrect(.185, .145, .022)); c.sc.add('costado_trasero_L', 'black_plastic', panel(B, 'P', translate(ff.difference(ff.buffer(-.003)), *B.toP(B.side([[2.60, .862]]))[0]), off=.0006, edge=.0003, depth=.001).mirror())
-    c.handle('puerta_delantera', 1.285, .790, w=.19, ang=3); c.handle('puerta_trasera', 2.255, .868, w=.19, ang=3)
-    c.mirror(.590, 1.035, w=.175, h=.115, d=.14, y=.815, mat='paint', foot=(-.02, -.075))
-    # alerón del maletero y antena
-    yy = np.linspace(-.60, .60, 31); S = []
+    pcol = dict(c='#686b70', m=.85, r=.30); c = Car('mirage-g4-2026', 'Mitsubishi Mirage G4 2026', pcol['c'], paint=pcol)
+    B, belt, Hc = body(); c.B = B; sB, sF = B.sB, B.sF; c.cams('mirage', {k: (k, 1, 0, 0) for k in 'SFGRH'})
+    mk = lambda s, x0, y0: lambda *q: [(x / s + x0, y / s + y0) for x, y in q]
+    S1, S2, F1, F2, G1, G2, R1, R2, H1, H2, L_ = mk(2.5, 60, 330), mk(2.5, 800, 330), mk(2.6, 190, 330), mk(2.4, 740, 330), mk(2.6, 190, 290), mk(2.2, 700, 290), mk(2.8, 290, 280), mk(2.5, 600, 280), mk(2.3, 130, 300), mk(2.3, 730, 300), mk(5, 630, 540)   # recortes ampliados
+    tr, px = c.tr, c.px; P1 = lambda v, q: px(v, q)[0]; RS = lambda comp, mat, g, b, t, e=.003, **k: c.raised(comp, mat, g, b, t, e, **k)
+    S = lambda *q, r=0.: tr('S', [p for g in q for p in g], r, step=4); f1 = lambda *q, r=0.: tr('F', F1(*q), r, step=4); r2 = lambda *q, r=0.: tr('R', R2(*q), r, step=4); lm = lambda *q, r=0.: tr('G', L_(*q), r, step=3)
+    # --- capó, parabrisas, techo y tapa del maletero
+    a = px('F', F1((515, 778), (700, 783), (900, 790), (1060, 800), (1145, 812), (1250, 785), (1350, 758), (1430, 738))); b = px('S', S1((455, 577), (600, 548), (660, 537), (685, 527), (705, 505), (725, 480), (738, 473)))
+    a = a[a[:, 0] > sF + .02]; hf = ('P', dens(np.vstack([[[sF, a[0, 1]]], a, b]), .012, True))
+    ye = Curve1D([(.08, .705), (.12, .701), (.30, .686), (.45, .667), (.62, .643), (.79, .614), (.90, .588), (.97, .572), (1.3, .580), (1.8, .578), (2.2, .560), (2.40, .548), (2.52, .560), (2.64, .580), (2.80, .594), (2.90, .592), (3.0, .586), (3.2, .582)], .022); cowl = lambda y: .085 + .18 * y * y; head = lambda y: .957 - .03 * y * y
+    xs = np.linspace(.115, 3.18, 72); edge = np.column_stack([xs, ye(xs)]); yy = np.linspace(ye(3.18), 0, 16); rear = np.column_stack([3.18 + .05 * (1 - (yy / yy[0]) ** 2), yy]); zf, zr = P1('F', F1((620, 1492)))[1], P1('R', R2((940, 1330)))[1]
+    c.set_body(B, [hf, ('t', edge), ('t', rear)], [('f', [(0, zf), (.50, zf + .004)]), ('s', [(-.42, .212), (-.33, .228), (0, .235), (2.55, .235), (2.87, .285), (3.12, .302)]), ('r', [(.66, .318), (.52, .322), (.44, zr + .02), (.36, zr), (0, zr)])])
+    w1 = ('P', px('S', S1((303, 1200), (308, 1120), (325, 1040), (350, 985), (390, 930), (440, 880), (500, 838), (560, 815), (615, 809), (680, 817), (750, 840), (820, 885), (865, 930), (900, 985), (920, 1050), (930, 1120), (932, 1200)), 4, True)); w2 = ('P', px('S', S2((782, 1200), (783, 1130), (790, 1080), (815, 1000), (850, 930), (900, 870), (960, 830), (1020, 812), (1085, 807), (1150, 815), (1220, 842), (1280, 885), (1330, 945), (1360, 1010), (1375, 1080), (1380, 1120), (1382, 1200)), 4, True))
+    a1, a2 = c.P(w1), c.P(w2); arches = unary_union([a1, a2]); c.region = c.region.difference(arches)
+    for w in (w1, w2): c.well([(p, q) for p, q in B.liftP(w[1])[:, [0, 2]]], z0=.235)
+    c.topside(hf, ye, (.115, 3.18), cowl, head, y0=.72, gapc=.055, frit=.036, bow=.05, roof=False); RF = c.roof_poly
+    sy = lambda g: unary_union([g, scale(g, 1, -1, origin=(0, 0))]).buffer(1e-5).buffer(-1e-5); Y = np.linspace(0, .95, 40); bx0, bx1 = lambda y: 2.388 - .01 * y * y, lambda y: 2.955 - .10 * y * y
+    BL = sy(Polygon([(bx0(y), y) for y in Y] + [(bx1(y), y) for y in Y[::-1]])).intersection(RF); BL = rounded(BL, .035); LD = sy(Polygon([(bx1(y) + .010, y) for y in Y] + [(9, .95), (9, 0)])).intersection(RF); TP = sy(Polygon([(0, 0), (0, .95)] + [(bx0(y), y) for y in Y[::-1]])).intersection(RF)
+    c.put('techo', 'paint', TP.buffer(-.0012), dom='T', depth=.012, hmax=.045); c.put('luneta', 'gloss_black', BL.buffer(-.0025).difference(BL.buffer(-.034)), dom='T', off=-.0025, depth=.010); c.put('luneta', 'glass_dark', BL.buffer(-.030), dom='T', off=-.0045, edge=0, shrink=0, rim=False)
+    rest = RF.difference(TP).difference(BL).difference(LD); c.put('costado_trasero', 'paint', rest.buffer(-.0004), dom='T', depth=.012); c.put('maletero', 'paint', LD.buffer(-.0022), dom='T', depth=.014)
+    for i in range(12): x = 2.46 + i * .034; c.put('luneta', 'defrost', box(x, -1, x + .0014, 1).intersection(BL.buffer(-.045)), dom='T', off=-.0038, edge=0, shrink=0, rim=False)
+    for p, q, w in ((-.50, .02, .60), (.06, .44, .42)): c.wiper('limpiaparabrisas', (cowl(p) - .020, p), (cowl(q) + .070, q), w=w)
+    # --- ventanas
+    sail = S(S1((880, 552), (886, 532), (960, 468), (1032, 415), (1008, 480), (980, 550), (930, 558), (892, 558)))
+    d1 = S(S1((984, 550), (1012, 480), (1036, 416), (1092, 377), (1165, 337), (1250, 290), (1400, 215), (1550, 165), (1700, 144), (1845, 137)), S2((0, 136), (100, 134), (205, 133), (350, 135), (500, 145), (620, 163), (750, 195), (850, 235), (930, 280), (955, 303), (953, 317), (900, 370), (850, 397), (800, 407), (600, 420), (180, 454), (40, 466)), S1((1700, 482), (1500, 497), (1300, 521), (1100, 545)))
+    dl = unary_union([c.carve(sail.buffer(.0005)), c.carve(d1.buffer(.0005))])
+    g1 = S(S1((1124, 510), (1150, 420), (1160, 352), (1250, 300), (1400, 226), (1550, 175), (1700, 152), (1848, 145)), S2((78, 143), (60, 280), (34, 447)), S1((1700, 467), (1500, 482), (1228, 508)), r=.006); g2 = S(S2((208, 143), (400, 147), (560, 158), (733, 196), (731, 393), (600, 402), (191, 435)), r=.006); g3 = S(S2((752, 203), (850, 245), (920, 287), (941, 305), (890, 360), (840, 383), (752, 392)), r=.006)
+    gl = unary_union([g1, g2, g3]); blk = dl.difference(gl.buffer(.0012))
+    for q in (S2((149, 100), (135, 250), (110, 480)), S1((1040, 400), (1008, 480), (980, 556)), S1((1160, 340), (1122, 545))): blk = blk.difference(LineString(px('S', q, 4)).buffer(.0020))
+    c.put('marcos_ventanas', 'gloss_black', blk, off=-.001, depth=.010, hmin=.004, hmax=.016)
+    for g in (g1, g2, g3): c.put('marcos_ventanas', 'tire', g.buffer(.0005).difference(g.buffer(-.006)), off=-.0035, edge=.001, depth=.004)
+    for nm, g, m in (('cristal_delantero', g1, 'glass'), ('cristal_trasero', g2, 'glass'), ('cristal_custodia', g3, 'glass')): c.put(nm, m, g.buffer(.004), off=-.006, edge=0, shrink=0, rim=False, hmax=.045, tol=4)
+    # --- faros
+    hl = c.carve(tr('G', L_((25, 655), (60, 600), (200, 460), (300, 355), (350, 340), (520, 290), (700, 235), (950, 160), (1200, 105), (1400, 80), (1500, 78), (1522, 110), (1525, 170), (1490, 290), (1420, 430), (1370, 480), (1240, 535), (1000, 600), (680, 662), (650, 650), (605, 610), (520, 590), (300, 640), (60, 668)), .002, step=3))
+    c.lamp('faro', hl, depth=.080, house='lamp_dark', lens_kw=dict(tol=4, hmax=.03)); H_ = hl.buffer(-.004); q_ = lambda *q: lm(*q).intersection(H_)
+    RS('faro', 'lamp_chrome', q_((600, 445), (770, 310), (960, 285), (1190, 220), (1230, 225), (1180, 440), (1000, 520), (800, 560), (740, 540)), -.074, -.052, .004)      # reflector principal
+    RS('faro', 'lamp_dark', q_((520, 440), (600, 330), (770, 315), (600, 440), (600, 500), (400, 540), (330, 540), (315, 515), (380, 430)), -.074, -.050, .003)
+    for q in (((410, 385), (520, 355), (540, 400), (430, 430)), ((560, 350), (700, 330), (640, 390), (560, 420), (500, 425)), ((430, 490), (560, 465), (600, 490), (520, 515), (440, 520))): RS('faro', 'lamp_chrome', q_(*q), -.06, -.036, .003)
+    band = (lambda q, w: LineString(px('G', L_(*q), 3)).buffer(w, join_style=2, cap_style=2).intersection(H_)); RS('faro', 'lamp_chrome', band(((330, 395), (225, 520), (275, 585), (420, 565), (600, 535), (640, 500), (735, 545), (800, 552), (1000, 520), (1140, 478), (1200, 440), (1240, 225), (1190, 205), (1000, 245), (760, 315), (610, 440), (740, 545)), .0050), -.070, -.018, .003)
+    RS('faro', 'led_white', band(((335, 375), (205, 520), (270, 590), (420, 572), (600, 545)), .0032), -.05, -.014, .0015); RS('faro', 'lamp_chrome', band(((345, 375), (700, 315), (960, 262), (1200, 190), (1480, 140)), .0042), -.06, -.014, .0025)
+    RS('faro', 'lamp_chrome', q_((1240, 225), (1300, 215), (1235, 440), (1200, 470), (1165, 470)), -.06, -.016, .004); RS('faro', 'lamp_chrome', q_((620, 560), (650, 535), (745, 580), (705, 632), (680, 620)), -.055, -.018, .003)
+    RS('faro', 'amber', q_((1310, 225), (1460, 168), (1440, 235), (1380, 360), (1235, 448)), -.055, -.018, .004); RS('faro', 'lamp_chrome', q_((1235, 465), (1380, 385), (1470, 220), (1490, 230), (1400, 410), (1250, 495)), -.055, -.020, .003)
+    q = P1('G', L_((1040, 350))); c.projector('faro', q, .034, off=-.026)
+    # --- parrilla y escudo
+    zz = lambda y, x=640: P1('F', F1((x, y)))[1]
+    gb = c.carve(f1((380, 851), (850, 866), (955, 864), (1042, 858), (985, 900), (912, 987), (1160, 970), (1180, 976), (1060, 1018), (960, 1058), (900, 1088), (889, 1120), (889, 1240), (895, 1270), (920, 1305), (1000, 1350), (1110, 1392), (1390, 1392), (1390, 1410), (1040, 1408), (880, 1423), (380, 1404)))
+    bl = f1((1165, 968), (1000, 1030), (865, 1070), (825, 1095), (816, 1110), (818, 1270), (835, 1305), (900, 1345), (1060, 1398), (1120, 1408), (1385, 1408), (1398, 1398), (1395, 1380), (1110, 1380), (1000, 1350), (920, 1305), (895, 1270), (889, 1240), (889, 1120), (900, 1088), (960, 1058), (1060, 1018), (1180, 977))
+    c.region = c.region.difference(bl); c.put('parrilla', 'silver', bl, off=.012, edge=.006, depth=.034, hmax=.03); fc = f1((830, 1112), (886, 1112), (886, 1240), (893, 1272), (920, 1308), (845, 1300), (828, 1268)); RS('parrilla', 'satin', fc, .006, .0142, .002)
+    u1 = gb.intersection(f1((380, 853), (850, 868), (925, 868), (890, 950), (820, 1000), (800, 1002), (380, 985))); u2 = gb.intersection(f1((380, 1036), (800, 1050), (800, 1096), (380, 1084))); u3 = gb.intersection(f1((380, 1274), (812, 1292), (880, 1348), (1010, 1392), (880, 1418), (380, 1400)))
+    for g, d in ((u1, .05), (u2, .07), (u3, .09)): c.opening('parrilla', g, depth=d, mat='gloss_black')
+    dk = gb.difference(unary_union([u1, u2, u3]).buffer(.0008)).difference(bl.buffer(-.002)); pn = dk.intersection(f1((380, 985), (800, 1000), (835, 995), (900, 955), (1160, 965), (1180, 980), (830, 1090), (818, 1300), (380, 1290))); c.put('parrilla', 'gloss_black', dk.difference(pn.buffer(.0006)), off=.001, edge=.003, depth=.02, hmax=.05); RS('parrilla', 'dark_plastic', pn, -.02, .003, .004, hmax=.05)
+    U = u1.buffer(-.0025)
+    for y, w in ((886, .006), (936, .006), (982, .005)): z = zz(y); RS('parrilla', 'grille_black', box(sF - 1, z - w, sF + 1, z + w).intersection(U), -.045, -.016, .003)
+    for y in (909, 962): z = zz(y); RS('parrilla', 'chrome', box(sF - .50, z - .0032, sF + .50, z + .0032).intersection(U.union(dk)), -.03, .004, .0015)
+    V = u3.buffer(-.002)
+    for y in (1322, 1362, 1396): z = zz(y); RS('parrilla', 'grille_black', box(sF - 1, z - .0035, sF + 1, z + .0035).intersection(V), -.07, -.014, .0015)
+    for u in np.arange(-.0, .5, .115): RS('parrilla', 'grille_black', box(sF + u - .002, 0, sF + u + .002, 1).intersection(V), -.07, -.030, .001)
+    RS('parrilla', 'metal_dark', V.buffer(-.004), -.088, -.082, .001)
+    c.badge('emblema', (sF, zz(930, 560) - .006), three_diamonds(.112), 'chrome', .012, base=.004, bev=.0028); c.plate('matricula_delantera', (sF, zz(1200, 560)), txt='MIRAGE G4', off=.012, w=.46, h=.11)
+    # --- defensa delantera: hueco del faro antiniebla y aleta plateada
+    fo = c.carve(f1((1120, 1145), (1250, 1128), (1360, 1117), (1388, 1130), (1397, 1165), (1397, 1360), (1300, 1326), (1180, 1282), (1125, 1272), r=.003)); c.opening('defensa_delantera', fo, depth=.05, mat='black_plastic', floor='black_plastic'); Fo = fo.buffer(-.002); q = P1('F', F1((1322, 1212)))
+    for y in (1176, 1206, 1240, 1270): RS('defensa_delantera', 'black_plastic', f1((1116, y - 4), (1250, y + 2), (1380, y + 6), (1380, y + 14), (1250, y + 10), (1116, y + 4)).intersection(Fo), -.045, -.004, .002)
+    pod = f1(*[(1300 + 92 * np.sign(np.cos(t)) * abs(np.cos(t)) ** .9 - 6, 1212 + 60 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 36, endpoint=False)]).intersection(Fo); RS('defensa_delantera', 'black_plastic', pod, -.05, .002, .006); c.projector('faro', q, .029, off=-.010)
+    RS('defensa_delantera', 'black_plastic', f1((1180, 1280), (1395, 1290), (1395, 1356), (1290, 1325)).intersection(Fo), -.05, -.012, .004)
+    bd = f1((1150, 1292), (1163, 1281), (1190, 1283), (1290, 1328), (1396, 1357), (1396, 1367), (1300, 1361), (1210, 1338), (1168, 1316), r=.001); RS('defensa_delantera', 'silver', bd, -.01, .012, .005)
+    RS('defensa_delantera', 'paint', f1((380, 1412), (880, 1434), (1040, 1420), (1392, 1420), (1370, 1452), (1322, 1470), (890, 1494), (800, 1478), (380, 1450)), -.012, .013, .010)      # labio inferior
+    for q in F1((820, 545), (1177, 550)): o = c.cam['F'].hit(B, [q])[0]; c.sc.add('capo', 'black_plastic', ellipsoid(tuple(o), (.011, .013, .008)))
+    # --- pilotos
+    tl = c.carve(r2((62, 635), (68, 600), (98, 562), (150, 552), (230, 560), (320, 578), (357, 586), (410, 612), (450, 650), (480, 700), (510, 770), (541, 846), (400, 829), (250, 811), (170, 795), (120, 750), (80, 690), r=.003)); T_ = tl.buffer(-.0045); c.put('piloto', 'gloss_black', tl.difference(tl.buffer(-.0055)), off=-.0005, edge=.002, depth=.012)
+    c.lamp('piloto', tl.buffer(-.006), depth=.055, house='lamp_dark', lens='lens', lens_kw=dict(tol=4, hmax=.03)); N_ = T_.buffer(-.004); t_ = lambda *q: r2(*q).intersection(N_)
+    RS('piloto', 'tail_red', t_((88, 612), (186, 601), (192, 640), (205, 757), (160, 748), (112, 692)), -.045, -.014, .004); RS('piloto', 'led_red', t_((104, 632), (166, 634), (172, 725), (150, 712)), -.03, -.0115, .002); RS('piloto', 'tail_red', t_((190, 600), (250, 604), (268, 725), (300, 742), (480, 770), (500, 812), (300, 800), (205, 762)), -.050, -.030, .003)
+    RS('piloto', 'led_red', t_((192, 600), (206, 601), (222, 738), (246, 766), (470, 806), (505, 814), (502, 826), (240, 786), (206, 752)), -.045, -.010, .003); RS('piloto', 'lamp_chrome', t_((246, 604), (268, 604), (282, 722), (476, 752), (478, 764), (290, 744), (264, 722)), -.045, -.014, .003)
+    RS('piloto', 'lamp_chrome', t_((276, 606), (356, 612), (370, 730), (290, 716)), -.052, -.030, .003); RS('piloto', 'lamp_chrome', t_((364, 614), (425, 648), (468, 740), (384, 730)), -.052, -.030, .003); RS('piloto', 'chrome', t_((354, 610), (364, 612), (382, 734), (371, 732)), -.045, -.016, .002)
+    for y in (628, 662, 694, 725): RS('piloto', 'led_red', t_((224, y - 8), (246, y - 6), (247, y + 4), (226, y + 2)), -.045, -.024, .0015)
+    for x in np.arange(280, 450, 34): RS('piloto', 'led_red', t_((x, 756 + (x - 280) * .16), (x + 22, 760 + (x - 280) * .16), (x + 26, 776 + (x - 280) * .16), (x + 2, 772 + (x - 280) * .16)), -.045, -.024, .0015)
+    RS('piloto', 'lamp_chrome', t_((95, 600), (150, 570), (345, 594), (400, 618), (340, 608), (150, 588)), -.045, -.018, .002)
+    # --- tapa: moldura, hueco de matrícula y emblemas
+    pr = c.carve(r2((1090, 684), (618, 684), (596, 690), (636, 830), (662, 902), (1090, 902))); c.opening('maletero', pr, depth=.014, mat='paint', floor='paint'); RS('maletero', 'gloss_black', r2((1090, 668), (620, 670), (640, 686), (1090, 690)), -.012, .004, .002)
+    RS('maletero', 'silver', r2((1090, 603), (700, 603), (540, 611), (548, 634), (568, 664), (600, 668), (1090, 669)), -.004, .020, .007)
+    c.plate('matricula_trasera', (sB, P1('R', R2((960, 766)))[1]), off=-.006, txt='MIRAGE G4', w=.46, h=.10); c.badge('emblema', (sB, P1('R', R2((960, 540)))[1]), three_diamonds(.088), 'chrome', .006, base=.001, bev=.0018)
+    q = P1('R', R2((506, 537))); c.badge('emblema_modelo', (2 * sB - q[0], q[1]), text('MIRAGE', .020, spacing=.001, stretch=1.25), 'chrome', .0040, bev=.0006, base=.0006); c.badge('emblema_modelo', (2 * sB - q[0], q[1] - .027), text('G4', .023, spacing=.002, stretch=1.7), 'chrome', .0035, bev=.0006)
+    # --- defensa trasera: reflectantes y difusor
+    rp = c.carve(r2((240, 975), (258, 969), (287, 973), (293, 1100), (295, 1166), (252, 1214), (234, 1202), (238, 1100))); c.opening('defensa_trasera', rp, depth=.022, mat='gloss_black', floor='gloss_black'); RS('defensa_trasera', 'red_plastic', r2((250, 984), (283, 983), (281, 1162), (250, 1204), (238, 1196)).intersection(rp.buffer(-.001)), -.02, -.002, .002)
+    df = c.carve(r2((1090, 1184), (622, 1190), (560, 1216), (455, 1274), (420, 1300), (420, 1420), (1090, 1420))); c.put('defensa_trasera', 'black_plastic', df, off=-.012, edge=.004, depth=.02, hmax=.05); RS('defensa_trasera', 'dark_plastic', r2((1090, 1187), (624, 1194), (562, 1222), (462, 1276), (470, 1284), (566, 1231), (628, 1203), (1090, 1196)), -.02, .001, .002)
+    b = df.bounds; [RS('defensa_trasera', 'dark_plastic', Polygon([(sB - u - .010, b[1] + .02), (sB - u + .010, b[1] + .02), (sB - u + .013, b[3] - .035), (sB - u - .013, b[3] - .035)]).intersection(df), -.02, .004, .006) for u in (0, .26)]
+    # --- zócalo
+    sk = c.carve(S(S1((934, 1200), (936, 1172), (950, 1156), (1300, 1152), (1890, 1146)), S2((300, 1144), (760, 1138), (790, 1200)))); c.put('molduras_inferiores', 'black_plastic', sk, off=.006, edge=.005, depth=.02, hmax=.05)
+    # --- líneas de corte
+    c.cut([('P', px('S', S1((1040, 402), (1030, 414), (1000, 500), (980, 552), (965, 640), (960, 750), (965, 880), (985, 1000), (1005, 1080), (1030, 1111), (1080, 1120), (1400, 1115), (1900, 1108)) + S2((300, 1104), (640, 1100), (690, 1082), (722, 1030), (762, 940), (802, 880), (862, 830), (892, 790), (922, 720), (962, 610), (990, 510), (1000, 420), (1008, 340), (1005, 305), (990, 280), (950, 250), (850, 195), (750, 165), (600, 135), (450, 117), (300, 110), (150, 108), (0, 106)) + S1((1750, 112), (1600, 130), (1450, 175), (1300, 240), (1150, 320), (1062, 378), (1030, 414)), 4, True))])
+    c.cut([('P', px('S', S2((149, 104), (147, 112), (141, 180)), 4))], [('P', px('S', S2((112, 455), (95, 560), (82, 680), (75, 850), (68, 990), (74, 1050), (84, 1110)), 4, True))], [('P', px('S', S1((933, 408), (948, 440), (967, 468)), 4))])
+    c.cut([('P', px('S', S1((305, 712), (370, 780), (448, 860)), 4))], [('P', px('S', S2((1236, 846), (1370, 829), (1490, 808), (1520, 794), (1580, 700), (1626, 622)), 4, True))], [('P', px('R', R2((318, 462), (328, 488), (342, 530), (358, 590)), 4))])
+    q = px('R', R2((536, 838), (560, 880), (590, 918), (628, 950), (700, 964), (850, 968)), 4, True); c.cut([('P', np.vstack([q, [[sB, q[-1, 1]]]]))])
+    fd = S(S2((1025, 545), (1040, 533), (1160, 527), (1180, 535), (1187, 555), (1196, 635), (1185, 650), (1060, 660), (1040, 655), (1032, 640)), r=.006); c.put('costado_trasero', 'under', fd.difference(fd.buffer(-.0026)), off=.0006, edge=.0002, depth=.001)
+    # --- tiradores de aleta sobre cazoleta
+    for nm, M, hole, flap in (('puerta_delantera', S1, ((1700, 665), (1706, 650), (1760, 636), (1830, 630), (1852, 636), (1857, 655), (1845, 685), (1820, 703), (1745, 710), (1718, 695)), ((1702, 664), (1707, 651), (1760, 637), (1830, 631), (1851, 637), (1855, 654), (1842, 668), (1780, 674), (1720, 680), (1707, 676))),
+                             ('puerta_trasera', S2, ((727, 587), (735, 572), (800, 563), (865, 560), (883, 570), (885, 587), (872, 615), (842, 632), (780, 637), (745, 620)), ((729, 587), (736, 573), (800, 564), (865, 561), (882, 571), (883, 584), (862, 596), (800, 598), (746, 604), (733, 598)))):
+        g = c.carve(tr('S', M(*hole), step=3, smooth=True)); c.opening(nm, g, depth=.024, mat='paint', floor='paint'); RS(nm, 'paint', tr('S', M(*flap), step=3, smooth=True), -.004, .011, .006, hmax=.010)
+    k_ = P1('S', S2((30, 630))); c.put('puerta_delantera', 'gloss_black', Point(*k_).buffer(.0165, 24), off=.0008, edge=.0006, depth=.002); RS('puerta_delantera', 'chrome_dark', Point(*k_).buffer(.0115, 24), 0, .003, .0012)
+    LS = lambda x, y: tuple(P1('S', [(x, y)])); LR = lambda *q: tuple(P1('R', R2(q)))
+    c.finish_panels({'defensa_delantera': LS(100, 760), 'aleta_delantera': LS(320, 570), 'puerta_delantera': LS(650, 640), 'puerta_trasera': LS(950, 620), 'costado_trasero': LS(1330, 520), 'costado_trasero_': LS(560, 408), 'defensa_trasera': LS(1450, 700), 'maletero': LR(440, 590), 'maletero_': LR(800, 930)}, tol=3.2, hmax=.055)
+    c.underlay([arches, dl, hl, gb, fo, tl, pr, rp]); c.core(-.50, .50, .27, .72); c.core(3.05, .56, .36, .98); c.sc.add('estructura', 'under', rbox((2.70, 0, .98), (.56, 1.12, .02), .006))
+    # --- espejos, alerón, antena, bajos y ruedas
+    c.mirror2(.505, .800, 1.020, .985, 1.125, depth=.15, foot=(.47, .955), mat='paint', split=.42)
+    yy = np.linspace(-.585, .585, 41); T3 = []
     for y in yy:
-        k = abs(y) / .60; x1 = 3.262 - .075 * k ** 2.4; z0 = B.liftT([[x1 - .16, y]])[0, 2]; z1 = B.liftT([[x1 - .07, y]])[0, 2]; h = .030 * (1 - k ** 5)
-        S.append(np.array([(x1 - .16, y, z0 - .004), (x1 - .11, y, (z0 + z1) / 2 + h * .30), (x1 - .05, y, z1 + h * .75), (x1, y, z1 + h), (x1 + .004, y, z1 + h - .008), (x1 - .012, y, z1 + h - .022), (x1 - .05, y, z1 - .022), (x1 - .13, y, z0 - .022)]))
-    c.sc.add('aleron', 'paint', loft(np.array(S), angle=30)); o = B.liftT([[2.10, 0]])[0]; c.sc.add('antena', 'black_plastic', ellipsoid((o[0], 0, o[2] + .004), (.030, .018, .014))); q = np.linspace(0, 1, 8)[:, None]; c.sc.add('antena', 'black_plastic', tube(o + np.array([0, 0, .008]) + q * np.array([.155, 0, .105]), .0035, 8))
-    c.floor(-.38, 2.85, .225, .68, [(0, .345), (WB, .345)]); c.chassis(WB, R, .72, .215, [(.5, -.10, .205), (1.5, -.12, .205), (2.2, .1, .23), (2.8, .42, .26), (3.10, .44, .30)]); c.flap(-.335, .74, .20, h=.05)
-    c.add_wheels(WB, R, .205, .178, 'multi8', .735, face='wheel_silver')
-    interior.build(c, [(1.12, .52, 'front'), (1.98, .55, 'bench')], .33, .42, .92, .60, roof_z=1.40)
-    c.sc.add('interior', 'headliner', panel(B, 'T', rest.buffer(-.03).intersection(box(0, -1, 2.3, 1)), off=-.032, rim=False, edge=0, tol=12)); c.sc.add('interior', 'carpet', rbox((1.2, 0, .27), (1.9, 1.28, .03), .01))
+        k = abs(y) / .585; x1 = 3.355 - .095 * k ** 2.6; x0 = x1 - .175; zz_ = B.liftT([[x0, y], [x0 + .06, y]])[:, 2]; h = .024 * (1 - k ** 7); zt = B.liftT([[3.22, y]])[0, 2] + .006
+        T3.append(np.array([(x0, y, zz_[0] - .003), (x0 + .05, y, zz_[1] + h * .28), (x0 + .11, y, zt + h * .62), (x1 - .012, y, zt + h * .98), (x1, y, zt + h * .92), (x1 + .002, y, zt + h * .92 - .006), (x1 - .010, y, zt - .012), (x1 - .040, y, zt - .030), (x0 + .05, y, zt - .035), (x0, y, zz_[0] - .02)]))
+    c.sc.add('aleron', 'paint', loft(np.array(T3), angle=32)); o = B.liftT([[2.328, 0]])[0]; c.sc.add('antena', 'black_plastic', ellipsoid((o[0], 0, o[2] + .006), (.030, .019, .016))); t = np.linspace(0, 1, 8)[:, None]; c.sc.add('antena', 'black_plastic', tube(o + np.array([0, 0, .010]) + t * np.array([.120, 0, .100]), np.linspace(.0042, .0032, 8), 12))
+    c.floor(-.48, 2.92, .215, .66, [(0, .355), (WB, .355)]); c.chassis(WB, R, .72, .205, [(.5, -.10, .195), (1.5, -.12, .195), (2.2, .1, .22), (2.8, .42, .26), (3.22, .44, .30)]); c.flap(-.375, .73, .195, h=.05); c.flap(2.235, .73, .20, h=.05)
+    c.add_wheels(WB, R, .205, .185, 'multi8', .715, face='wheel_machined', mid='wheel_silver', dark='wheel_silver', lugs=4, cap='wheel_silver', size='185/55R15')
+    interior.cards(c, [(.46, 1.44), (1.52, 2.20)], .34, belt); interior.liners(c, blk)
+    interior.build(c, [(1.20, .52, 'front'), (2.02, .52, 'bench')], .18, .42, .92, .60, roof_z=1.36)
+    c.sc.add('interior', 'headliner', panel(B, 'T', TP.buffer(-.03), off=-.040, rim=False, edge=0, tol=12)); c.sc.add('interior', 'carpet', rbox((1.35, 0, .27), (2.2, 1.30, .03), .01)); c.sc.add('interior', 'interior_dark', rbox((2.62, 0, 1.02), (.62, 1.10, .02), .006))
     return c, dict(largo=4.305, ancho=1.67, alto=1.505, batalla=WB)
