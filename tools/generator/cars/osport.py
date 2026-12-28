@@ -28,7 +28,7 @@ def body(K=K):
         d = z - b; p = .014 * np.logaddexp(0, d / .014); w = w - tum(x) * p - .10 * p * p
         for f in feats: w = w + f(x, z)
         return w
-    W.guides = [g for f in feats for g in getattr(f, 'guides', [])] + [(belt, o, .30, 3.3) for o in (-.016, 0, .016, .034)]; W.arcs = [a for f in feats for a in getattr(f, 'arcs', [])]
+    W.guides = [g for f in feats for g in getattr(f, 'guides', [])] + [(belt, o, .30, 3.3) for o in BELTG]; W.arcs = [a for f in feats for a in getattr(f, 'arcs', [])]
     Xr = Nose(K['r0'], K['r6'], K['r8'], .008); sink = stamp(Polygon([(-.5, .855), (.52, .855), (.655, .885), (.52, 1.018), (.44, 1.030), (-.5, 1.030)]), -.016, .035)
     B = Body(W, Nose(K['f0'], K['f6'], K['f8'], .006), lambda y, z: Xr(y, z) + sink(y, z), lambda x, y: Hc(np.where(x > .2, x - .13 * y * y * (1 - sstep(x, .9, 1.3)), x)) - hx(x) * (np.abs(y) / .6) ** 2.2 - .011 * sstep(np.abs(y) - yc(x), -.012, .030) * (1 - sstep(x, -.10, .22)),
              lambda x, z: np.where(x < 1, .055 + .035 * (1 - sstep(z, .56, .66)), .09 + .05 * sstep(z, 1.1, 1.4)), lambda x: .045 + .035 * sstep(x, .3, 1.0), xa=-.32, ya=.50, xb=2.66, yb=.50, top_slope=Hc.d)

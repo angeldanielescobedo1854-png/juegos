@@ -32,7 +32,7 @@ def body(K=K):
         d = z - b; p = .014 * np.logaddexp(0, d / .014); w = w - tum(x) * p - .10 * p * p
         for f in feats: w = w + f(x, z)
         return w
-    W.guides = [g for f in feats for g in getattr(f, 'guides', [])] + [(belt, o, .30, 3.6) for o in (-.016, 0, .016, .034)]; W.arcs = [a for f in feats for a in getattr(f, 'arcs', [])]
+    W.guides = [g for f in feats for g in getattr(f, 'guides', [])] + [(belt, o, .30, 3.6) for o in BELTG]; W.arcs = [a for f in feats for a in getattr(f, 'arcs', [])]
     B = Body(W, Nose(K['f0'], K['f6'], K['f8'], .007), Nose(K['r0'], K['r6'], K['r8'], .008), lambda x, y: Hc(x - bow(x) * y * y * sstep(x, -.05, .33) * (1 - sstep(x, 1.0, 1.4))) - hx(x) * (np.abs(y) / .6) ** 2.2,
              lambda x, z: np.where(x < 1, .115, rc(z)), lambda x: .050 + .035 * sstep(x, .4, 1.1), xa=-.34, ya=.52, xb=2.76, yb=.52, top_slope=Hc.d)
     return B, belt, Hc
