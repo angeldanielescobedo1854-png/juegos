@@ -194,7 +194,7 @@ def cat(ms):
     return Mesh(np.vstack([m.v for m in ms]), np.vstack([m.n for m in ms]), np.vstack([m.f + k for m, k in zip(ms, off)]), np.vstack([m.uv for m in ms]))
 
 
-def panel(B, dom, geom, off=0.0, edge=0.0014, depth=0.012, step=0.022, tol=7.0, hmax=0.10, hmin=0.010, crown=0.0, crown_w=0.02, shrink=None, rim=True):
+def panel(B, dom, geom, off=0.0, edge=0.0014, depth=0.012, step=0.022, tol=7.0, hmax=0.10, hmin=0.010, crown=0.0, crown_w=0.02, shrink=None, rim=True, its=6):
     """Convierte un polígono del dominio en una pieza real: cara curvada + canto redondeado + retorno."""
     out = []; shrink = edge if shrink is None else shrink; pull = 0.0
     if rim and shrink and edge <= .0030 and not crown and not callable(off) and off < .001: pull, shrink = shrink, 0.0   # retranqueo medido en 3D
@@ -223,11 +223,11 @@ def panel(B, dom, geom, off=0.0, edge=0.0014, depth=0.012, step=0.022, tol=7.0, 
         try: T = T or tr.triangulate(d, fl)
         except Exception as e: print('AVISO: polígono sin triangular', e, pg.bounds); continue
         if 'triangles' not in T: print('AVISO: sin triángulos', pg.bounds); continue
-        for it in range(6):
+        for it in range(its):
             q = T['vertices']; f = T['triangles']; P = B.lift(dom, q); N = B.normal(P); nn = N[f]
             e1 = q[f[:, 1]] - q[f[:, 0]]; e2 = q[f[:, 2]] - q[f[:, 0]]; ar = np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]) / 2
             big = np.flatnonzero(ar > hmin ** 2 * .43)
-            if it == 5 or not len(big): break
+            if it == its - 1 or not len(big): break
             c = np.min([np.einsum('ij,ij->i', nn[big, i], nn[big, (i + 1) % 3]) for i in range(3)], axis=0); bad = c < np.cos(np.radians(tol * 2.6))
             m = nn[big].mean(1); m /= np.linalg.norm(m, axis=1, keepdims=True); bad |= np.einsum('ij,ij->i', B.normal(B.lift(dom, q[f[big]].mean(1))), m) < np.cos(np.radians(tol * .34))
             if not bad.any(): break

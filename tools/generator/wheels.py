@@ -63,15 +63,15 @@ def design(k):
     if k == 'm12':           # L200 2026 / GSR 18"
         w = R(Polygon([(.40, -.03), (.40, .03), (.88, .115), (.88, -.115)]), .02); n = R(Polygon([(.66, -.012), (.66, .012), (.86, .03), (.86, -.03)]), .008)
         return [(.006, 'd', Point(0, 0).buffer(1, 96).difference(spin(w, 12)), 's'), (0, 'f', ann(.34, .955).difference(spin(w.buffer(.020), 12)).difference(spin(n, 6, 15)), 'r')]
-    if k == 'blade5':        # Outlander 20": 5 hojas anchas + 5 marcos finos
-        m = R(Polygon([(.24, -.085), (.24, .085), (.955, .135), (.965, -.10)]), .012); f0 = R(pol((.30, 30), (.30, 42), (.80, 54), (.95, 49), (.95, 24), (.80, 19)), .012); f = f0.difference(R(f0.buffer(-.045), .01))
-        d = unary_union([hub, lip, spin(m.buffer(.03), 5), spin(f0.difference(f0.buffer(-.07)), 5)]); r = lambda g: rotate(g, 12, origin=(0, 0))
-        return [(.012, 'd', r(d), 's'), (.004, 'f', r(spin(f.buffer(-.006), 5)), 'b'), (0, 'f', r(spin(m, 5)), 'b', 5, 12, .004)]
-    if k == 'hook5':         # PHEV 20"
-        ar = lambda q, a, b, n: [(q * np.cos(np.radians(x)), q * np.sin(np.radians(x))) for x in np.linspace(a, b, n)]
-        m = R(Polygon([(-.10, -.165), (-.07, -.235), (-.93, -.225)] + ar(.965, 192, 146, 16) + ar(.84, 147, 180, 6) + [(-.80, -.14)]), .008)
-        d1 = bar((-.12, 0), (-.93, .17), .12, .10); d2 = bar((-.45, .03), (-.80, .50), .08, .08)
-        return [(.014, 'd', unary_union([hub, lip, spin(d1, 5, -22), spin(d2, 5, -22)]).intersection(disc), 's'), (.006, 'd', spin(m.buffer(.022), 5).intersection(disc), 's'), (0, 'f', spin(m, 5), 'b')]
+    ar = lambda r, a, b, n=12: [(r * np.cos(np.radians(x)), r * np.sin(np.radians(x))) for x in np.linspace(a, b, n)]; rim_ = Point(0, 0).buffer(.988, 128)
+    if k == 'blade6':        # Outlander 20": 6 hojas anchas con chaflán y 6 marcos finos (medido en la vista lateral)
+        m = R(Polygon([(-.02, .335), (.045, .80)] + ar(.985, 86, 70, 8) + [(.316, .79), (.22, .395), (.065, .234)]), .006); fr = LineString([(-.420, .60), (-.480, .835), (-.226, .935), (-.082, .335)]); th = fr.buffer(.017, join_style=2, cap_style=2)
+        cr = Point(0, 0).buffer(.835, 96); core = Point(0, 0).buffer(.225, 48); sl = lambda a, b: -.045 * np.clip(np.hypot(a, b) / .2677 - .835, 0, 1); dk = unary_union([core, spin(m.buffer(.020), 6), spin(fr.buffer(.036, join_style=2), 6), ann(.90, .985)]).intersection(rim_)
+        return [(.012, 'd', dk, 's'), (.004, 'd', core.buffer(-.01), 'r'), (.0045, 'f', spin(th, 6).intersection(rim_), 'b'), (0, 'f', spin(m, 6).intersection(cr.buffer(-.001)), 'b'), (0, 'f', spin(m, 6).difference(cr.buffer(.001)), 'b', sl)]
+    if k == 'hook5':         # PHEV 20": 5 garfios mecanizados y radios finos oscuros
+        m = R(Polygon([(-.287, .10), (-.467, .654), (-.528, .826)] + ar(.982, 122.6, 68.4, 26) + [(.214, .776), (.172, .936), (-.147, .936), (-.369, .686), (-.209, .027)]), .004); core = Point(0, 0).buffer(.225, 48); q = Polygon([(-.9, .56), (-.467, .654), (-.369, .686), (0, .80), (.5, .80), (.5, 1.1), (-.9, 1.1)])
+        d1 = bar((.02, .20), (.255, .80), .060, .040); d2 = bar((.02, .20), (-.125, .93), .055, .040); sl = lambda a, b: -.040 * np.clip(np.hypot(a, b) / .2677 - .80, 0, 1)
+        return [(.012, 'd', unary_union([core, spin(m.buffer(.022), 5), spin(d1, 5), spin(d2, 5), ann(.93, .985)]).intersection(rim_), 's'), (.004, 'd', core.buffer(-.01), 'r'), (0, 'f', spin(m.difference(q.buffer(.001)), 5), 'b'), (0, 'f', spin(m.intersection(q.buffer(-.001)), 5), 'b', sl)]
     if k == 'tri5':          # Xpander Cross 17"
         a = bar((.05, .12), (-.02, .96), .13, .20); b = bar((.03, .50), (.44, .86), .15, .17); c = bar((.0, .60), (-.30, .90), .07, .10); m = unary_union([spin(a, 5), spin(b, 5), spin(c, 5)])
         return [(.007, 'd', unary_union([hub, lip, m.buffer(.022)]).intersection(Point(0, 0).buffer(1, 96)), 's'), (0, 'f', R(unary_union([m, ann(.90, .965)]).intersection(ann(.2, .965)), .01), 'r')]
@@ -148,7 +148,7 @@ def build(scene, comp, R, rim, width, kind, tread='road', face='wheel_silver', d
     scene.add(comp, 'tire', tyre(R, rim + .004, width, tread, size)); y1 = width / 2 * .80; solid = kind in ('y6', 'multi8', 'turb5')
     # aro: pestaña redondeada, asiento y garganta
     lipm = face if solid else 'wheel_lip' if face != 'wheel_black' else 'wheel_black'
-    flush = kind in ('swirl5',)   # la cara mecanizada llega hasta el canto del aro
+    flush = kind in ('swirl5', 'blade6', 'hook5')   # la cara mecanizada llega hasta el canto del aro
     lip = [(rim * .925, y1 - .024), (rim * .935, y1 - .012), (rim * .952, y1 - .005), (rim * .970, y1 - .0005), (rim * .985, y1 + .0015), (rim + .001, y1 + .0025), (rim + .006, y1 + .0018), (rim + .0085, y1 - .001), (rim + .009, y1 - .012), (rim - .002, y1 - .018)]
     if flush: lip = [(rim * .955, y1 - .040), (rim * .968, y1 - .012), (rim * .980, y1 - .0045), (rim * .988, y1 - .0010), *lip[5:]]; lipm = face
     scene.add(comp, lipm, outward(lathe(lip, 128, 40)))

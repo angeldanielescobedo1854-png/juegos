@@ -132,6 +132,7 @@ class Car:
 
     def put(s, comp, mat, g, dom='P', **k):
         """Panel sobre la superficie (con espejo automático)."""
+        if mat in ('paint', 'gloss_black') and g.area > .01: k['tol'] = min(k.get('tol', 7.), 7.) * .55; k['hmin'] = .0045; k['hmax'] = min(k.get('hmax', .05), .04); k['its'] = 8   # chapa brillante: malla fina donde hay curvatura
         if dom == 'T':
             s.sc.add(comp, mat, panel(s.B, 'T', g, **k)); return
         for p, c in s.sym(g):
@@ -175,8 +176,8 @@ class Car:
             s.put(nm, mt, p, depth=.016, **k)
 
     def underlay(s, holes, off=-.024):
-        g = s.full.difference(unary_union(holes)) if holes else s.full
-        for p, c in s.sym(g.buffer(-.004)):
+        g = s.full.difference(unary_union(holes).buffer(-.0032)) if holes else s.full
+        for p, c in s.sym(g.buffer(-.0008)):
             m = panel(s.B, 'P', p, off=off, edge=0, shrink=0, rim=False, tol=16, hmax=.14, step=.05, hmin=.03)
             s.sc.add('estructura', 'under', m)
             if not c: s.sc.add('estructura', 'under', m.mirror())
