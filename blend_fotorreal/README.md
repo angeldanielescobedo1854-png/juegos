@@ -14,3 +14,7 @@
 - **Detalles para revisión:** `d_faro`, `d_piloto`, `d_rueda`, `d_emblema`, `d_puerta`, `d_interior`.
 
 La forma está medida sobre fotografías oficiales, no sobre planos de fábrica. El interior es un diseño genérico compartido entre modelos.
+
+## Versión en archivos de menos de 30 MB
+
+`blend_separado/` tiene los mismos cinco vehículos con el HDRI en un archivo aparte. Guarda `studio_small_09_4k.hdr` en la misma carpeta que los `.blend`; sin él, falta la luz de ambiente.
