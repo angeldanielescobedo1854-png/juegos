@@ -13,6 +13,8 @@ sc = bpy.context.scene; meshes = [o for o in sc.objects if o.type == 'MESH']
 base = lambda n: n.split('.')[0]
 
 # ---------------------------------------------------------------- nodos
+# clave: (saturación, densidad de la capa base) para que rojos y amarillo igualen las fotos de referencia
+VIVO = {'l200-2027': (1.4, .64), 'mirage-g4-2026': (1.4, .66), 'outlander-phev-2026': (1.4, .62), 'outlander-sport-2026': (1.5, .80)}
 def node(nt, t, **kw):
     n = nt.nodes.new(t)
     for k, v in kw.items():
@@ -52,7 +54,7 @@ for m in bpy.data.materials:            # fuera la oclusión horneada: Cycles ca
 
 def paint(m):
     nt, p = m.node_tree, bsdf(m); c = tuple(p.inputs['Base Color'].default_value)[:3]; met = p.inputs['Metallic'].default_value
-    lum = .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; c = tuple(max(0, lum + (x - lum) * (1.25 if met > .2 else 1.)) for x in c); k = .58 if met > .2 else .92   # la capa base real es más densa; el brillo lo pone el barniz
+    lum = .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; c = tuple(max(0, lum + (x - lum) * (VIVO.get(key, (1.25,))[0] if met > .2 else 1.)) for x in c); k = VIVO.get(key, (0, .58))[1] if met > .2 else .92   # la capa base real es más densa; el brillo lo pone el barniz
     vor = noise(nt, 1500, tex='ShaderNodeTexVoronoi'); sep = node(nt, 'ShaderNodeSeparateColor'); nt.links.new(vor.outputs['Color'], sep.inputs[0])
     lw = node(nt, 'ShaderNodeLayerWeight', Blend=.45)
     flop = mixc(nt, lw.outputs['Facing'], tuple(x * k for x in c), tuple(x * k * .28 for x in c))                      # capa base: vira a oscuro en rasante

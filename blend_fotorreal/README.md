@@ -2,7 +2,7 @@
 
 | Carpeta | Contenido |
 |---|---|
-| `blend_fotorreal/` | Los cinco `.blend` mejorados, con estudio, luces, cámara de 85 mm y HDRI incluidos. Se abren y se renderizan con F12 (Blender 5.3). |
+| `blend_fotorreal/` | Los once `.blend` mejorados, con estudio, luces, cámara de 85 mm y HDRI incluidos. Se abren y se renderizan con F12 (Blender 5.3). |
 | `renders/` | Tres imágenes por vehículo: tres cuartos delantera, lateral y tres cuartos trasera. |
 | `glb_fotorreal/` | Un GLB con Meshopt por vehículo para Three.js y su sombra de contacto (`shadow.png`). |
 | `recursos/` | HDRI `studio_small_09` de Poly Haven (licencia CC0). |
@@ -17,4 +17,4 @@ La forma está medida sobre fotografías oficiales, no sobre planos de fábrica.
 
 ## Versión en archivos de menos de 30 MB
 
-`blend_separado/` tiene los mismos cinco vehículos con el HDRI en un archivo aparte. Guarda `studio_small_09_4k.hdr` en la misma carpeta que los `.blend`; sin él, falta la luz de ambiente.
+`blend_separado/` tiene los mismos once vehículos con el HDRI en un archivo aparte. Guarda `studio_small_09_4k.hdr` en la misma carpeta que los `.blend`; sin él, falta la luz de ambiente.
