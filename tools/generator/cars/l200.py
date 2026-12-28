@@ -316,4 +316,12 @@ def build(v):
     kw = dict(face='wheel_silver', dark='wheel_silver', cap='wheel_silver', size='265/70R16') if y27 else dict(face='wheel_machined', dark='wheel_silver', cap='wheel_dark', size='265/60R18') if y26 else dict(face='wheel_graphite', dark='wheel_dark', cap='wheel_dark', size='265/60R18')
     c.add_wheels(WB, R, .2186 if y27 else .2459, .265, 'y6' if y27 else 'duo6', .795, tread='at', lugs=6, dish=.022, **kw)
     interior.build(c, [(1.42, .82, 'front'), (2.22, .84, 'bench')], .50, .66, 1.20, .70, roof_z=1.68); c.sc.add('interior', 'carpet', rbox((1.55, 0, .47), (2.05, 1.46, .03), .01)); c.sc.add('interior', 'interior_dark', rbox((2.60, 0, .95), (.04, 1.45, .75), .01))
+    # el ajuste fotográfico deja libre el abombamiento de los extremos en planta: se aplana hasta el largo oficial sin mover las esquinas ni las ruedas
+    k = .72 if gsr else 1.; sm = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1)); g = lambda y: 1 - .55 * np.clip(np.abs(y) / .92, 0, 1) ** 2
+    for cp, d in c.sc.parts.items():
+        if 'rueda' in cp or cp in ('interior', 'volante'): continue
+        for L in d.values():
+            for m in L:
+                h = lambda v: k * g(v[:, 1]) * (.092 * sm((-.45 - v[:, 0]) / .5) - .085 * sm((v[:, 0] - 3.72) / .72))
+                v = m.v; e = 1e-3; dx = (h(v + [e, 0, 0]) - h(v - [e, 0, 0])) / (2 * e); dy = (h(v + [0, e, 0]) - h(v - [0, e, 0])) / (2 * e); q = m.n.copy(); q[:, 0] = q[:, 0] / (1 + dx); q[:, 1] -= dy * q[:, 0]; m.n = q / np.linalg.norm(q, axis=1, keepdims=True); m.v = v + np.column_stack([h(v) + (.012 if cp == 'matricula_trasera' else 0), np.zeros((len(v), 2))])
     return c, dict(largo=5.36 if gsr else 5.32, ancho=1.93 if gsr else 1.865, alto=1.815 if gsr else 1.795, batalla=WB)

@@ -8,7 +8,7 @@ Once modelos independientes en glTF binario. Todo es geometría: no hay fotograf
 | `outlander-sport-2026` | Outlander Sport 2026 | amarillo |
 | `l200-2027` | L200 2027 | rojo |
 | `l200-2026` | L200 2026 | gris oscuro |
-| `l200-gsr-2026` | L200 GSR 2026 | naranja, techo negro |
+| `l200-gsr-2026` | L200 GSR 2026 | naranja |
 | `outlander-2027` | Outlander 2027 | negro grafito |
 | `outlander-2026` | Outlander 2026 | azul grisáceo |
 | `outlander-phev-2026` | Outlander PHEV 2026 | rojo |
@@ -18,11 +18,13 @@ Once modelos independientes en glTF binario. Todo es geometría: no hay fotograf
 
 Cada carpeta contiene:
 
-- `model.glb`: versión maestra, sin comprimir (6 a 9 MB). Abre en Blender, Three.js, Babylon.js y cualquier visor glTF 2.0.
-- `model.web.glb`: la misma geometría con compresión Meshopt (unos 2,5 MB). Es la que usa el visor.
+- `model.glb`: versión maestra, sin comprimir (17 a 26 MB, entre 560 000 y 840 000 triángulos). Abre en Blender, Three.js, Babylon.js y cualquier visor glTF 2.0.
+- `model.web.glb`: el mismo detalle con compresión Meshopt (6 a 8 MB). El visor la muestra en reposo.
+- `model.lod1.glb` y `model.lod2.glb`: niveles ligeros. El visor carga primero el nivel 1 y baja de nivel solo si el equipo no llega a 30 imágenes por segundo al girar.
+- `shadow.png`: sombra de contacto calculada con trazado de rayos sobre la propia geometría.
 - `info.json`: medidas, lista de piezas y resultado de la validación.
 
-Las texturas (metalizado, cuero, tela, goma, ópticas) van incrustadas en el GLB.
+La oclusión ambiental va horneada por vértice (atributo `COLOR_0`). Las texturas (metalizado, cuero, tela, goma, ópticas) van incrustadas en el GLB.
 
 ## Ver los modelos
 
@@ -48,14 +50,16 @@ Unidades en metros, Y arriba, el frente mira a +Z y el origen está en el suelo,
 
 ## Fidelidad
 
-- El perfil lateral se midió sobre las imágenes de referencia, escaladas con la distancia entre ejes: silueta, ventanas, puertas, nervios, pasos de rueda, llantas y elementos propios de cada versión.
-- Las referencias solo muestran el costado. El frente, la trasera y el techo están modelados a partir del conocimiento general de cada modelo, sin foto con la que contrastarlos.
-- No son datos CAD del fabricante. Las medidas de `info.json` son las nominales usadas como guía, no una medición del modelo.
+- **Cómo se midió.** Se calibró la cámara de varias fotografías oficiales de cada modelo publicadas en mitsubishi-motors.mx (lateral, tres cuartos y, donde existen, frente y trasera). Sobre ellas se ajustó la carrocería y se trazaron ventanas, puertas, faros, parrilla, defensas, calaveras y molduras. El repositorio guarda solo los números de las cámaras y de los trazos, no las fotos.
+- **Versión y color.** Mandan las imágenes de referencia del encargo. Donde la foto oficial muestra otro equipamiento, se siguió la referencia: el Xpander lleva rines grafito y no lleva faldones plateados.
+- **Lo que no se puede afirmar como exacto.** No son datos CAD del fabricante. Techo, bajos e interior no aparecen completos en las fotos: el interior es una cabina simplificada y los bajos son esquemáticos. Las curvas suaves entre dos líneas trazadas son un ajuste, no una medición. En el Xpander, la defensa delantera y trasera sin faldón se dedujeron de la vista lateral.
+- **Medidas.** Las de `info.json` son las nominales de cada ficha.
+- **Colores.** La muestra es una aproximación en pantalla a los tonos de catálogo, no un código de pintura.
 
 ## Regenerar
 
 ```bash
 cd tools && pip install -r requirements.txt && npm install
 python3 generator/build.py            # todos, o las claves que se indiquen
-node optimize.mjs                     # crea model.web.glb e info.json, y valida
+node optimize.mjs                     # crea model.web.glb, los niveles ligeros e info.json, y valida
 ```

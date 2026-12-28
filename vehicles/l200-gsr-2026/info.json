@@ -23,28 +23,28 @@
   "cristal_trasero_R",
   "cristal_trasero_L",
   "luneta",
-  "luneta_R",
-  "luneta_L",
   "faro_R",
   "faro_L",
+  "bisel_faro_R",
+  "bisel_faro_L",
   "parrilla",
   "parrilla_R",
   "parrilla_L",
   "emblema",
+  "defensa_delantera",
   "defensa_delantera_R",
   "defensa_delantera_L",
-  "defensa_delantera",
   "matricula_delantera",
-  "aletines_R",
-  "aletines_L",
-  "aleta_delantera",
-  "carroceria_R",
-  "carroceria_L",
   "puerta_delantera_R",
   "puerta_delantera_L",
   "puerta_trasera_R",
   "puerta_trasera_L",
+  "aletines_R",
+  "aletines_L",
   "cabina_trasera",
+  "carroceria_R",
+  "carroceria_L",
+  "carroceria",
   "estructura",
   "retrovisor_R",
   "retrovisor_L",
@@ -52,24 +52,31 @@
   "interior",
   "barras_techo_R",
   "barras_techo_L",
-  "aletines",
+  "interior_R",
+  "interior_L",
   "piloto_R",
   "piloto_L",
   "porton",
+  "porton_R",
+  "porton_L",
+  "tercera_luz",
+  "emblema_modelo",
   "costado_caja",
-  "defensa_trasera",
+  "costado_caja_R",
   "costado_caja_L",
   "caja",
-  "cubierta_caja",
+  "carriles_caja",
   "barra_deportiva",
+  "defensa_trasera",
+  "defensa_trasera_R",
+  "defensa_trasera_L",
   "matricula_trasera",
   "estribos_R",
   "estribos_L",
+  "estribos",
   "bajos_R",
   "bajos_L",
   "bajos",
-  "emblema_R",
-  "emblema_L",
   "rueda_delantera_R",
   "rueda_delantera_L",
   "rueda_trasera_R",
@@ -78,22 +85,40 @@
  ],
  "archivos": {
   "model.glb": {
-   "bytes": 8621916,
+   "bytes": 25863312,
    "errores": 0,
    "tipos_aviso": [
     "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
    ],
-   "triangulos": 332923,
-   "materiales": 37
+   "triangulos": 824838,
+   "materiales": 51
   },
   "model.web.glb": {
-   "bytes": 2768396,
+   "bytes": 8135380,
    "errores": 0,
    "tipos_aviso": [
     "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
    ],
-   "triangulos": 332923,
-   "materiales": 37
+   "triangulos": 824838,
+   "materiales": 51
+  },
+  "model.lod1.glb": {
+   "bytes": 4488624,
+   "errores": 0,
+   "tipos_aviso": [
+    "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+   ],
+   "triangulos": 344806,
+   "materiales": 51
+  },
+  "model.lod2.glb": {
+   "bytes": 2825960,
+   "errores": 0,
+   "tipos_aviso": [
+    "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+   ],
+   "triangulos": 156098,
+   "materiales": 51
   }
  }
 }

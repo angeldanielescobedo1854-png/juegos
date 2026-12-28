@@ -9,17 +9,15 @@
  },
  "ejes": "Y arriba, frente hacia +Z, unidades en metros",
  "piezas": [
+  "estructura_R",
+  "estructura_L",
   "capo",
   "vierteaguas",
   "parabrisas",
   "techo",
-  "estructura_R",
-  "estructura_L",
   "limpiaparabrisas",
   "marcos_ventanas_R",
   "marcos_ventanas_L",
-  "moldura_ventanas_R",
-  "moldura_ventanas_L",
   "cristal_delantero_R",
   "cristal_delantero_L",
   "cristal_trasero_R",
@@ -27,46 +25,46 @@
   "cristal_custodia_R",
   "cristal_custodia_L",
   "luneta",
-  "luneta_R",
-  "luneta_L",
-  "limpialuneta",
-  "defensa_delantera",
-  "defensa_delantera_R",
-  "defensa_delantera_L",
-  "defensa_trasera_R",
-  "defensa_trasera_L",
-  "molduras_inferiores",
   "faro_R",
   "faro_L",
   "parrilla",
   "parrilla_R",
   "parrilla_L",
   "emblema",
+  "defensa_delantera",
+  "defensa_delantera_R",
+  "defensa_delantera_L",
   "matricula_delantera",
   "piloto_R",
   "piloto_L",
   "porton",
+  "porton_R",
+  "porton_L",
   "matricula_trasera",
-  "aleta_delantera_R",
-  "aleta_delantera_L",
-  "carroceria",
+  "emblema_modelo",
+  "defensa_trasera",
+  "defensa_trasera_R",
+  "defensa_trasera_L",
   "costado_trasero_R",
   "costado_trasero_L",
-  "defensa_trasera",
-  "puerta_trasera_R",
-  "puerta_trasera_L",
-  "carroceria_R",
-  "carroceria_L",
   "puerta_delantera_R",
   "puerta_delantera_L",
+  "puerta_trasera_R",
+  "puerta_trasera_L",
+  "aleta_delantera",
+  "carroceria_R",
+  "carroceria_L",
   "estructura",
   "retrovisor_R",
   "retrovisor_L",
   "aleron",
   "antena",
+  "limpialuneta",
   "bajos",
   "bajos_R",
   "bajos_L",
+  "interior_R",
+  "interior_L",
   "interior",
   "rueda_delantera_R",
   "rueda_delantera_L",
@@ -76,22 +74,40 @@
  ],
  "archivos": {
   "model.glb": {
-   "bytes": 6369128,
+   "bytes": 18155872,
    "errores": 0,
    "tipos_aviso": [
     "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
    ],
-   "triangulos": 245034,
-   "materiales": 37
+   "triangulos": 590655,
+   "materiales": 50
   },
   "model.web.glb": {
-   "bytes": 2288316,
+   "bytes": 6164924,
    "errores": 0,
    "tipos_aviso": [
     "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
    ],
-   "triangulos": 245034,
-   "materiales": 37
+   "triangulos": 590655,
+   "materiales": 50
+  },
+  "model.lod1.glb": {
+   "bytes": 3440244,
+   "errores": 0,
+   "tipos_aviso": [
+    "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+   ],
+   "triangulos": 250942,
+   "materiales": 50
+  },
+  "model.lod2.glb": {
+   "bytes": 2073412,
+   "errores": 0,
+   "tipos_aviso": [
+    "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+   ],
+   "triangulos": 103270,
+   "materiales": 50
   }
  }
 }

@@ -219,6 +219,7 @@ def panel(B, dom, geom, off=0.0, edge=0.0014, depth=0.012, step=0.022, tol=7.0, 
         fl = 'pq25a%.7fYY' % (hmax ** 2 * .43); T = {}
         try: T = tr.triangulate(d, fl)
         except Exception:   # guías casi tangentes entre sí: repite solo con el contorno
+            print('AVISO: guías descartadas', np.round(pg.bounds, 2))
             d['vertices'] = V[:k]; d['segments'] = np.array([q for q in seg if max(q) < k])
         try: T = T or tr.triangulate(d, fl)
         except Exception as e: print('AVISO: polígono sin triangular', e, pg.bounds); continue

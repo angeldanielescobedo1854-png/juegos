@@ -43,7 +43,7 @@ def body(K=K0):
 
 
 def build(v):
-    pcol = dict(c='#686b70', m=.85, r=.30); c = Car('mirage-g4-2026', 'Mitsubishi Mirage G4 2026', pcol['c'], paint=pcol)
+    pcol = dict(c='#b00a16', m=.40, r=.33); c = Car('mirage-g4-2026', 'Mitsubishi Mirage G4 2026', pcol['c'], paint=pcol)
     B, belt, Hc = body(); c.B = B; sB, sF = B.sB, B.sF; c.cams('mirage', {k: (k, 1, 0, 0) for k in 'SFGRH'})
     mk = lambda s, x0, y0: lambda *q: [(x / s + x0, y / s + y0) for x, y in q]
     S1, S2, F1, F2, G1, G2, R1, R2, H1, H2, L_ = mk(2.5, 60, 330), mk(2.5, 800, 330), mk(2.6, 190, 330), mk(2.4, 740, 330), mk(2.6, 190, 290), mk(2.2, 700, 290), mk(2.8, 290, 280), mk(2.5, 600, 280), mk(2.3, 130, 300), mk(2.3, 730, 300), mk(5, 630, 540)   # recortes ampliados

@@ -113,8 +113,9 @@ export class Stage {
     if (root) { this.car = new THREE.Group(); this.scene.add(this.car); this.addLevel(0, root); this.show(0); }
     const u = this.floor.material.uniforms; u.sh.value = shadowTex; u.on.value = shadowTex ? 1 : 0; if (ext) u.ext.value.set(...ext); u.mir.value = this.lite || !root ? 0 : 1;
   }
-  addLevel(i, root) {
-    let m = null; this.car.add(root); if (!this.lite) { m = root.clone(true); m.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = false; }); this.mirror.add(m); }
+  addLevel(i, root) {   // el vidrio reflejado se dibuja antes que el suelo
+
+    let m = null; this.car.add(root); if (!this.lite) { m = root.clone(true); m.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = false; if (o.material.transparent) o.renderOrder -= 12; }); this.mirror.add(m); }
     this.levels[i] = { root, m }; root.visible = false; if (m) m.visible = false;
   }
   show(i) {
@@ -134,6 +135,7 @@ export class Stage {
       this.key.position.copy(this.keyPos).add(this._v.set((halton(k, 5) - .5) * 5.2, 0, (halton(k, 7) - .5) * 7.0)); r.shadowMap.needsUpdate = true;
       this.mirror.rotation.set((halton(k, 11) - .5) * .05, 0, (halton(k, 13) - .5) * .05);
     } else { this.key.position.copy(this.keyPos); this.mirror.rotation.set(0, 0, 0); if (i) r.shadowMap.needsUpdate = true; }
+    { const e = Math.max(0, (p0.y - focus.y) / p0.distanceTo(focus) - .55) / .45; this.scene.environmentIntensity = 1 - .50 * e * e * (3 - 2 * e); this.key.intensity = 1.15 * (1 - .45 * e); }   // desde arriba la caja cenital se refleja de lleno: se cierra el diafragma
     camera.updateMatrixWorld(); r.setRenderTarget(this.rt); r.setClearColor(this.bg, 1); r.clear(); 
     r.toneMapping = THREE.NoToneMapping; r.render(this.scene, camera);
     camera.position.copy(p0); camera.quaternion.copy(q0); camera.clearViewOffset(); camera.updateMatrixWorld();

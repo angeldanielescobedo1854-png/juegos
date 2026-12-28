@@ -6,11 +6,18 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as S from './studio.js';
 
 const BASE = document.documentElement.dataset.vehicles || '../vehicles/';
-const CARS = [
-  ['outlander-sport-2027', 'Outlander Sport 2027', '#9c9dab'], ['outlander-sport-2026', 'Outlander Sport 2026', '#e58c00'],
-  ['l200-2027', 'L200 2027', '#b30f1c'], ['l200-2026', 'L200 2026', '#3b3d3f'], ['l200-gsr-2026', 'L200 GSR 2026', '#cf6c10'],
-  ['outlander-2027', 'Outlander 2027', '#26282b'], ['outlander-2026', 'Outlander 2026', '#8393b4'], ['outlander-phev-2026', 'Outlander PHEV 2026', '#bb0a1c'],
-  ['xpander-cross-2026', 'Xpander Cross 2026', '#454748'], ['xpander-2026', 'Xpander 2026', '#424446'], ['mirage-g4-2026', 'Mirage G4 2026', '#c4070f'],
+// Tonos de catálogo en México; el color es una aproximación en pantalla, no un código de pintura.
+const PAINT = {
+  graphite: { n: 'Graphite Gray', c: '#53575a', m: .85, r: .30 }, blade: { n: 'Blade Silver', c: '#a9adb1', m: .85, r: .30 }, sterling: { n: 'Sterling Silver', c: '#b1b4b7', m: .85, r: .30 }, cool: { n: 'Cool Silver', c: '#b4b7ba', m: .85, r: .30 },
+  titanium: { n: 'Titanium Gray', c: '#686b70', m: .85, r: .30 }, moonstone: { n: 'Moonstone Gray', c: '#7d8285', m: .30, r: .36 }, black: { n: 'Jet Black Mica', c: '#0d0e10', m: .55, r: .28 }, mica: { n: 'Black Mica', c: '#0d0e10', m: .55, r: .28 }, blackd: { n: 'Black Diamond', c: '#15171a', m: .75, r: .26 },
+  white: { n: 'White Solid', c: '#e9eaea', m: 0, r: .38 }, pearl: { n: 'White Pearl', c: '#eceae5', m: .12, r: .34 }, quartz: { n: 'Quartz White Pearl', c: '#eceae5', m: .12, r: .34 }, whited: { n: 'White Diamond', c: '#edebe6', m: .15, r: .32 },
+  red: { n: 'Red Metallic', c: '#a30b16', m: .60, r: .30 }, redd: { n: 'Red Diamond', c: '#a5081a', m: .70, r: .27 }, redsolid: { n: 'Red Solid', c: '#b00c14', m: .05, r: .36 }, yellow: { n: 'Energetic Yellow Metallic', c: '#f2ae00', m: .72, r: .32 }, orange: { n: 'Sunrise Orange Metallic', c: '#c8570c', m: .60, r: .32 }, impulse: { n: 'Impulse Blue', c: '#1b4f9c', m: .60, r: .30 }, cosmic: { n: 'Cosmic Blue', c: '#1d3558', m: .70, r: .28 },
+};
+const CARS = [   // clave, nombre, muestra, nombre del color de la referencia, otros tonos del catálogo
+  ['outlander-sport-2027', 'Outlander Sport 2027', '#9c9dab', 'Blade Silver', ['yellow', 'red', 'graphite', 'black', 'pearl']], ['outlander-sport-2026', 'Outlander Sport 2026', '#e58c00', 'Energetic Yellow Metallic', ['blade', 'red', 'graphite', 'black', 'pearl']],
+  ['l200-2027', 'L200 2027', '#b30f1c', 'Red Solid', ['impulse', 'white', 'blade', 'graphite']], ['l200-2026', 'L200 2026', '#53575a', 'Graphite Gray', ['impulse', 'white', 'blade', 'redsolid']], ['l200-gsr-2026', 'L200 GSR 2026', '#cf6c10', 'Naranja', ['whited', 'mica', 'graphite']],
+  ['outlander-2027', 'Outlander 2027', '#26282b', 'Black Diamond', ['cosmic', 'graphite', 'moonstone', 'redd', 'sterling', 'white']], ['outlander-2026', 'Outlander 2026', '#8393b4', 'Color de la referencia', ['blackd', 'graphite', 'redd', 'sterling', 'white']], ['outlander-phev-2026', 'Outlander PHEV 2026', '#bb0a1c', 'Red Diamond', ['whited', 'graphite', 'sterling', 'mica']],
+  ['xpander-cross-2026', 'Xpander Cross 2026', '#454748', 'Graphite Gray', ['blade', 'black', 'quartz', 'orange']], ['xpander-2026', 'Xpander 2026', '#424446', 'Graphite Gray', ['blade', 'black', 'quartz', 'red']], ['mirage-g4-2026', 'Mirage G4 2026', '#c4070f', 'Rojo de la referencia', ['titanium', 'mica', 'cool', 'white']],
 ];
 const VIEWS = [['tres-cuartos-delantera', 'Tres cuartos delantera'], ['frontal', 'Frontal'], ['lateral', 'Lateral'], ['tres-cuartos-trasera', 'Tres cuartos trasera'], ['trasera', 'Trasera'], ['superior', 'Superior']];
 const $ = id => document.getElementById(id), canvas = $('stage'), bar = $('load');
@@ -18,8 +25,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const small = matchMedia('(max-width: 760px)').matches || matchMedia('(pointer: coarse)').matches;
 const stage = new S.Stage(canvas, { lite: small, samples: small ? 32 : 64 }), scene = stage.scene, renderer = stage.renderer;
-const camera = new THREE.PerspectiveCamera(20, 1, .1, 80), controls = new OrbitControls(camera, canvas);   // teleobjetivo: perspectiva fotográfica natural
-Object.assign(controls, { enableDamping: !calm, dampingFactor: .07, enablePan: false, maxPolarAngle: Math.PI * .492, minDistance: 2.4, maxDistance: 30, zoomSpeed: .8, rotateSpeed: .7 });
+const camera = new THREE.PerspectiveCamera(20, 1, .1, 120), controls = new OrbitControls(camera, canvas);   // teleobjetivo: perspectiva fotográfica natural
+Object.assign(controls, { enableDamping: !calm, dampingFactor: .07, enablePan: false, maxPolarAngle: Math.PI * .492, minDistance: 2.4, maxDistance: 50, zoomSpeed: .8, rotateSpeed: .7 });
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 let low = small ? 1 : 0;
@@ -30,12 +37,12 @@ const touch = () => { still = 0; };
 // Distancia mínima para que la caja del vehículo quepa en el lienzo desde una dirección dada.
 function fit(dir, wide, top) {
   const c = new THREE.PerspectiveCamera(camera.fov, camera.aspect, .1, 80), t = new THREE.Vector3(0, size.y / 2, 0), p = new THREE.Vector3(); let d = 4;
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 20; i++) {
     c.position.copy(dir).multiplyScalar(d).add(t); c.lookAt(t); c.updateMatrixWorld(); let m = 0;
     for (const x of [-1, 1]) for (const y of [0, 1]) for (const z of [-1, 1]) { p.set(x * size.x / 2, y * size.y, z * size.z / 2).project(c); m = Math.max(m, Math.abs(p.x) / (wide ? 1.06 : .95), Math.abs(p.y) / (wide ? .92 : top ? .58 : .76)); }
     d *= .35 + .65 * m;
   }
-  return Math.min(d, 25);
+  return Math.min(d, 48);
 }
 function go(id, jump) {
   view = id; mark(); const dir = new THREE.Vector3(...S.VIEWS[id]).normalize(), to = new THREE.Spherical().setFromVector3(dir); to.radius = fit(dir, id.startsWith('tres'), id === 'superior');
@@ -73,7 +80,8 @@ function clear() {
   stage.floor.material.uniforms.sh.value?.dispose(); stage.setCar(null, null);
 }
 const get = (id, f, on) => loader.loadAsync(`${BASE}${id}/${f}`, on).then(g => g.scene);
-function place(root, wb) { root.position.set(0, -.004, wb / 2); S.tuneMaterials(root, renderer.capabilities.getMaxAnisotropy()); return root; }   // 4 mm de asiento: huella del neumático
+let shift = 0;   // centra el vehículo por su caja: los voladizos no son iguales
+function place(root, wb, first) { root.position.set(0, 0, 0); if (first) { const b = new THREE.Box3().setFromObject(root); shift = -(b.min.z + b.max.z) / 2 - wb / 2; } root.position.set(0, -.004, wb / 2 + shift); S.tuneMaterials(root, renderer.capabilities.getMaxAnisotropy()); return root; }   // 4 mm de asiento: huella del neumático
 
 // Color: se aplica al material de pintura de todos los niveles.
 function setTone(i) {
@@ -90,7 +98,7 @@ async function load(id) {
   try {
     const info = await fetch(`${BASE}${id}/info.json`).then(r => r.json()), d = info.dimensiones_m, total = info.archivos['model.lod1.glb'].bytes, wb = d.batalla;
     const [first, shadow] = await Promise.all([get(id, 'model.lod1.glb', e => { if (my === token) bar.firstElementChild.style.width = Math.min(98, e.loaded / total * 100) + '%'; }), new THREE.TextureLoader().loadAsync(`${BASE}${id}/shadow.png`)]);
-    if (my !== token) return; clear(); size.set(d.ancho * 1.12, d.alto, d.largo); place(first, wb); stage.setCar(first, shadow, [3.5, wb + 3.9, 0, -(wb + .1) / 2 + wb / 2]);
+    if (my !== token) return; clear(); size.set(d.ancho * 1.12, d.alto, d.largo); place(first, wb, true); stage.setCar(first, shadow, [3.5, wb + 3.9, 0, -.05 + shift]);
     stage.levels[1] = stage.levels[0]; delete stage.levels[0]; stage.level = 1;
     const n = v => v.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); $('dims').textContent = `Largo ${n(d.largo)} m, ancho ${n(d.ancho)} m, alto ${n(d.alto)} m`;
     palette = [{ n: spec[3], c: spec[2], ref: 1 }, ...(spec[4] || []).map(k => PAINT[k])];

@@ -13,6 +13,8 @@ TEX = make()
 GAP = 0.0056
 
 
+from scipy.ndimage import gaussian_filter1d
+
 class Car:
     def __init__(s, key, title, color, **mats):
         s.key, s.title = key, title; s.sc = Scene(lib(color, **mats), TEX, key); s.todo = []; s.cuts = []; s.panels = []
@@ -97,13 +99,23 @@ class Car:
                     if k is not None and (not run or abs(xx[k] - run[-1][0]) < .05): t = (an[i, k] - th) / (an[i, k] - an[i, k + 1]); run.append((xx[k] + t * .006, yy[i])); continue
                     if len(run) > 4: GT.append(LineString(run))
                     run = [(xx[k], yy[i])] if k is not None else []
+        # pliegues longitudinales del capó: aristas alineadas con la línea de carácter para que el reflejo no salga dentado
+        yf = np.arange(.12, .84, .002); xf = np.arange(xx[0], cowl(.6) - gapc, .02); Nf = B.normal(B.liftT(np.array([(x, y) for x in xf for y in yf]))); ay = np.unwrap(np.arctan2(Nf[:, 1], Nf[:, 2]).reshape(len(xf), len(yf)), axis=1); ku = gaussian_filter1d(np.abs(np.gradient(ay, .002, axis=1)), 1.0, axis=1); runs = []
+        for i, x in enumerate(xf):
+            pk = [j for j in range(2, len(yf) - 2) if ku[i, j] > 9 and ku[i, j] == ku[i, max(j - 6, 0):j + 7].max()]
+            for j in pk:
+                r = next((r for r in runs if r[-1][0] == i - 1 and abs(r[-1][1] - yf[j]) < .010), None)
+                if r is None: runs.append([(i, yf[j])])
+                else: r.append((i, yf[j]))
+        s.creases = [np.column_stack([xf[[i for i, _ in r]], gaussian_filter1d([y for _, y in r], 1.5)]) for r in runs if len(r) > 7]
+        GT += [LineString(q + [0, d]) for q in s.creases for d in (-.005, 0, .005)]
         GT = unary_union(GT); B.guidesT = unary_union([GT, scale(GT, 1, -1, origin=(0, 0))])
         hs = B.liftP(hf[1])[:, :2]; hs[0, 1] = 0; sy = lambda g: unary_union([g.buffer(1e-5), scale(g, 1, -1, origin=(0, 0)).buffer(1e-5)]).buffer(-1e-5)
         xs = np.linspace(xe[0], xe[1], 70); edge = np.column_stack([xs, ye(xs)]); yy = np.linspace(ye(xe[1]), 0, 16); rear = np.column_stack([xe[1] + bow * (1 - (yy / yy[0]) ** 2), yy]); s.edge, s.rear_edge = edge, rear
         ym = hs[-1, 1]; H = fix(Polygon(np.vstack([hs, [[cowl(y) - gapc, y] for y in np.linspace(ym - .01, 0, 20)]]))); s.put('capo', hood_mat, sy(H).buffer(-GAP / 2), dom='T', depth=.02, tol=4.5, hmin=.006, hmax=.045)
         Y = np.linspace(0, y0, 20); cw = Polygon(np.vstack([[[cowl(y) - gapc, y] for y in Y], [[cowl(y) + .03, y] for y in Y[::-1]]])); E = Polygon(np.vstack([[[xe[0] - .25, 0]], [[xe[0] - .25, ym - .02]], hs[-1:], edge, rear, [[xe[1], 0]]]))
         s.put('vierteaguas', 'black_plastic', sy(fix(cw.intersection(E.buffer(.004)))), dom='T', off=-.012); Y = np.linspace(0, .95, 24)
-        WS = sy(fix(Polygon(np.vstack([[[cowl(y) + .012, y] for y in Y], [[head(y), y] for y in Y[::-1]]])).intersection(E))); s.put('parabrisas', 'glass_front', WS.buffer(-frit + .004), dom='T', off=-.005, edge=0, shrink=0, rim=False); s.put('parabrisas', 'gloss_black', WS.buffer(-.003).difference(WS.buffer(-frit)), dom='T', off=-.0035, depth=.010)
+        WS = sy(fix(Polygon(np.vstack([[[cowl(y) + .012, y] for y in Y], [[head(y), y] for y in Y[::-1]]])).intersection(E))); s.put('parabrisas', 'glass_front', WS.buffer(-frit + .004), dom='T', off=-.005, edge=0, shrink=0, rim=False, hmin=.006, tol=2.6, hmax=.035); s.put('parabrisas', 'gloss_black', WS.buffer(-.003).difference(WS.buffer(-frit)), dom='T', off=-.0035, depth=.010)
         s.roof_poly = sy(fix(E.intersection(Polygon(np.vstack([[[head(y), y] for y in Y], [[9, .95], [9, 0]]])))))
         if roof: s.put('techo', roof_mat, s.roof_poly.buffer(-.004), dom='T', depth=.012, hmax=.045)
         X = B.liftT([[head(0) - .06, 0]])[0]; s.sc.add('parabrisas', 'interior_dark', rbox((X[0] - .03, 0, X[2] - .085), (.09, .10, .035), .01))

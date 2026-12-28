@@ -75,6 +75,10 @@ def design(k):
         m = R(Polygon([(-.287, .10), (-.467, .654), (-.528, .826)] + ar(.982, 122.6, 68.4, 26) + [(.214, .776), (.172, .936), (-.147, .936), (-.369, .686), (-.209, .027)]), .004); core = Point(0, 0).buffer(.225, 48); q = Polygon([(-.9, .56), (-.467, .654), (-.369, .686), (0, .80), (.5, .80), (.5, 1.1), (-.9, 1.1)])
         d1 = bar((.02, .20), (.255, .80), .060, .040); d2 = bar((.02, .20), (-.125, .93), .055, .040); sl = lambda a, b: -.040 * np.clip(np.hypot(a, b) / .2677 - .80, 0, 1)
         return [(.012, 'd', unary_union([core, spin(m.buffer(.022), 5), spin(d1, 5), spin(d2, 5), ann(.93, .985)]).intersection(rim_), 's'), (.004, 'd', core.buffer(-.01), 'r'), (0, 'f', spin(m.difference(q.buffer(.001)), 5), 'b'), (0, 'f', spin(m.intersection(q.buffer(-.001)), 5), 'b', sl)]
+    if k == 'fork5':         # Xpander Cross 17" (referencia): cinco horquillas plateadas, un brazo esbelto que nace del buje y otro ancho que se abre de él
+        a = Polygon([(-.20, .20), (-.02, .20), (-.055, .55), (.005, .97), (-.185, .97), (-.175, .55)]); b_ = Polygon([(-.10, .30), (-.10, .56), (-.60, .86), (-.76, .62), (-.20, .37)]); arms = spin(unary_union([a, b_]), 5)
+        g = unary_union([Point(0, 0).buffer(.33, 64), arms, ann(.925, .986)]).intersection(rim_).buffer(.018).buffer(-.036).buffer(.018).intersection(rim_)
+        return [(.003, 'f', g, 'r', lambda x, y: -.010 * np.clip((.62 - np.hypot(x, y) / .2285) / .45, 0, 1))]
     if k == 'cross9':        # Xpander Cross 17": tres grupos de brazos en L y tres rectos, mecanizados sobre negro
         L = Polygon([(-.515, .855), (-.33, .938), (-.195, .665), (-.085, .660), (-.085, .585), (-.326, .585)]); LL = unary_union([L, scale(L, -1, 1, origin=(0, 0))]); s1 = Polygon([(-.058, -.62), (.058, -.62), (.058, -.985), (-.058, -.985)])
         core = unary_union([Point(0, 0).buffer(.34, 48), spin(Polygon([(-.35, .60), (.35, .60), (.24, .18), (-.24, .18)]), 3), spin(Polygon([(-.20, -.25), (.20, -.25), (.075, -.62), (-.075, -.62)]), 3)]); dk = unary_union([core, spin(LL.buffer(.022, join_style=2), 3), spin(s1.buffer(.022, join_style=2), 3), ann(.93, .985)]).intersection(rim_)
@@ -88,6 +92,10 @@ def design(k):
     if k == 'turb5':         # Xpander
         p = [(.20, 60), (.45, 72), (.70, 78), (.95, 78)] + arc(.95, 78, 118, 8) + [(.78, 112), (.55, 104), (.20, 110)]; w = R(pol((.52, 86), (.80, 92), (.84, 107), (.60, 99)), .01)
         return [(0, 'f', unary_union([hub, lip, R(spin(pol(*p), 6).difference(spin(w, 6)), .012)]), 'r')]
+    if k == 'prop5':         # Xpander (referencia): cinco brazos grafito que se abren hacia el aro con ligera torsión
+        r = np.linspace(.16, .97, 24); w = np.interp(r, [.16, .30, .62, .85, .97], [.15, .105, .135, .205, .270]); sh = .060 * np.clip((r - .30) / .65, 0, 1) ** 2; b = Polygon(np.vstack([np.column_stack([sh - w, r]), np.column_stack([sh + w, r])[::-1]]))
+        g = unary_union([Point(0, 0).buffer(.36, 64), spin(rotate(b, -45, origin=(0, 0)), 5), ann(.925, .986)]).intersection(rim_).buffer(-.03).buffer(.06).buffer(-.03).intersection(rim_)
+        tw = lambda a, b_: -.004 * np.clip(np.hypot(a, b_) / .2285 - .3, 0, 1); return [(.004, 'f', g, 'r', tw)]
     if k == 'multi8':        # Mirage G4 15": 4 radios dobles en cruz y 4 diagonales partidos, punta mecanizada (medido en la vista lateral)
         c_ = Polygon([(-.205, .28), (-.205, .97), (.205, .97), (.205, .28)]).difference(Polygon([(-.030, .955), (.030, .955), (.030, .90), (.082, .80), (.082, .36), (-.082, .36), (-.082, .80), (-.030, .90)]))
         d_ = rotate(Polygon([(-.085, .32), (-.175, .97), (.175, .97), (.085, .32)]).difference(Polygon([(-.078, .945), (.078, .945), (.040, .66), (.011, .60), (.011, .36), (-.011, .36), (-.011, .60), (-.040, .66)])), 45, origin=(0, 0))
@@ -157,10 +165,10 @@ def outward(m): return m if _out(m) else flip(m)
 
 def build(scene, comp, R, rim, width, kind, tread='road', face='wheel_silver', dark='wheel_dark', lugs=5, dish=.030, cap='wheel_dark', mid='wheel_mid', size='225/50R18'):
     """rim = radio visible de llanta. Añade todas las piezas a `comp` (origen en el buje)."""
-    scene.add(comp, 'tire', tyre(R, rim + .004, width, tread, size)); y1 = width / 2 * .80; solid = kind in ('y6', 'turb5')
+    scene.add(comp, 'tire', tyre(R, rim + .004, width, tread, size)); y1 = width / 2 * .80; solid = kind in ('y6', 'turb5', 'prop5', 'fork5')
     # aro: pestaña redondeada, asiento y garganta
     lipm = face if solid else 'wheel_lip' if face != 'wheel_black' else 'wheel_black'
-    flush = kind in ('swirl5', 'blade6', 'hook5', 'cross9', 'blade9', 'multi8', 'duo6')   # la cara mecanizada llega hasta el canto del aro
+    flush = kind in ('swirl5', 'blade6', 'hook5', 'cross9', 'blade9', 'multi8', 'duo6', 'prop5', 'fork5')   # la cara mecanizada llega hasta el canto del aro
     lip = [(rim * .925, y1 - .024), (rim * .935, y1 - .012), (rim * .952, y1 - .005), (rim * .970, y1 - .0005), (rim * .985, y1 + .0015), (rim + .001, y1 + .0025), (rim + .006, y1 + .0018), (rim + .0085, y1 - .001), (rim + .009, y1 - .012), (rim - .002, y1 - .018)]
     if flush: lip = [(rim * .955, y1 - .040), (rim * .968, y1 - .012), (rim * .980, y1 - .0045), (rim * .988, y1 - .0010), *lip[5:]]; lipm = face
     scene.add(comp, lipm, outward(lathe(lip, 128, 40)))

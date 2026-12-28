@@ -4,22 +4,22 @@
  "dimensiones_m": {
   "largo": 4.595,
   "ancho": 1.79,
-  "alto": 1.8,
+  "alto": 1.75,
   "batalla": 2.775
  },
  "ejes": "Y arriba, frente hacia +Z, unidades en metros",
  "piezas": [
+  "estructura_R",
+  "estructura_L",
   "capo",
   "vierteaguas",
   "parabrisas",
   "techo",
-  "estructura_R",
-  "estructura_L",
   "limpiaparabrisas",
+  "moldura_cromada_R",
+  "moldura_cromada_L",
   "marcos_ventanas_R",
   "marcos_ventanas_L",
-  "moldura_ventanas_R",
-  "moldura_ventanas_L",
   "cristal_delantero_R",
   "cristal_delantero_L",
   "cristal_trasero_R",
@@ -27,48 +27,52 @@
   "cristal_custodia_R",
   "cristal_custodia_L",
   "luneta",
-  "luneta_R",
-  "luneta_L",
-  "limpialuneta",
-  "defensa_delantera",
-  "defensa_delantera_R",
-  "defensa_delantera_L",
   "faro_R",
   "faro_L",
-  "molduras_laterales_R",
-  "molduras_laterales_L",
-  "defensa_trasera",
-  "molduras_inferiores",
   "parrilla",
   "parrilla_R",
   "parrilla_L",
   "emblema",
+  "defensa_delantera",
+  "defensa_delantera_R",
+  "defensa_delantera_L",
   "matricula_delantera",
   "piloto_R",
   "piloto_L",
   "porton",
+  "porton_R",
+  "porton_L",
   "matricula_trasera",
+  "emblema_modelo",
+  "defensa_trasera",
   "defensa_trasera_R",
   "defensa_trasera_L",
-  "aleta_delantera_R",
-  "aleta_delantera_L",
-  "carroceria",
+  "molduras_inferiores_R",
+  "molduras_inferiores_L",
+  "molduras_laterales_R",
+  "molduras_laterales_L",
   "costado_trasero_R",
   "costado_trasero_L",
-  "puerta_trasera_R",
-  "puerta_trasera_L",
   "puerta_delantera_R",
   "puerta_delantera_L",
+  "puerta_trasera_R",
+  "puerta_trasera_L",
+  "aleta_delantera",
+  "carroceria_R",
+  "carroceria_L",
   "estructura",
   "retrovisor_R",
   "retrovisor_L",
   "aleron",
   "antena",
+  "limpialuneta",
   "barras_techo_R",
   "barras_techo_L",
   "bajos",
   "bajos_R",
   "bajos_L",
+  "interior_R",
+  "interior_L",
   "interior",
   "rueda_delantera_R",
   "rueda_delantera_L",
@@ -78,22 +82,40 @@
  ],
  "archivos": {
   "model.glb": {
-   "bytes": 6916792,
+   "bytes": 17915900,
    "errores": 0,
    "tipos_aviso": [
     "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
    ],
-   "triangulos": 265735,
-   "materiales": 39
+   "triangulos": 578291,
+   "materiales": 50
   },
   "model.web.glb": {
-   "bytes": 2465400,
+   "bytes": 6137996,
    "errores": 0,
    "tipos_aviso": [
     "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
    ],
-   "triangulos": 265735,
-   "materiales": 39
+   "triangulos": 578291,
+   "materiales": 50
+  },
+  "model.lod1.glb": {
+   "bytes": 3515516,
+   "errores": 0,
+   "tipos_aviso": [
+    "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+   ],
+   "triangulos": 251749,
+   "materiales": 50
+  },
+  "model.lod2.glb": {
+   "bytes": 2159588,
+   "errores": 0,
+   "tipos_aviso": [
+    "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+   ],
+   "triangulos": 106377,
+   "materiales": 50
   }
  }
 }

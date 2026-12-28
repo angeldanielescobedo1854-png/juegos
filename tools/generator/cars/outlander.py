@@ -40,7 +40,7 @@ def body(K=K):
 
 def build(v):
     y26, y27, ph = v == '2026', v == '2027', v == 'phev'
-    paint = dict(c='#a4adbd', m=.85, r=.30) if y26 else dict(c='#2b2d33', m=.75, r=.28) if y27 else dict(c='#b80716', m=.60, r=.30)
+    paint = dict(c='#a4adbd', m=.85, r=.30) if y26 else dict(c='#292b2d', m=.75, r=.28) if y27 else dict(c='#b80716', m=.60, r=.30)
     c = Car('outlander-phev-2026' if ph else f'outlander-{v}', 'Mitsubishi Outlander ' + ('PHEV 2026' if ph else v), paint['c'], paint=paint)
     B, belt, Hc = body(); c.B = B; sB, sF = B.sB, B.sF; bright = 'chrome_dark' if y27 else 'chrome'; trim = 'gloss_black' if y27 else 'silver'; body2 = 'dark_plastic' if y27 else 'paint'
     c.cams('outlander', dict(F=('F', 1, 0, 0), A=('F', 2.4, 0, 260), B=('F', 2.4, 780, 260), G=('F', 6, 230, 505), H=('F', 6, 480, 490), P=('F', 3.277, 42, 491.5), C=('R', 2.6, 190, 290), D=('R', 2.6, 800, 290), T=('R', 5.6, 740, 485), Q=('R', 3.262, 826.8, 531.6), E=('S', 2.3, 0, 320), I=('S', 2.3, 800, 320)))
@@ -48,6 +48,8 @@ def build(v):
     # --- contorno superior: capó / parabrisas / techo
     lip = G_((900, 151), (1100, 148), (1300, 144), (1500, 139), (1700, 131), (1800, 126)) + H_((400, 208), (700, 188), (1000, 170), (1300, 145), (1600, 118), (1730, 110)); a = c.px('F', lip)
     hf = ('P', np.vstack([[[sF, a[0, 1]]], a, c.px('E', [(600, 504), (690, 494), (780, 489), (820, 485), (845, 478), (870, 462), (900, 442), (925, 430), (945, 422)])])); hf = ('P', dens(hf[1], .012, True))
+    # el último tramo, casi horizontal, se define en planta hasta la esquina del parabrisas: sobre el perfil la altura apenas lo determina
+    q = B.liftP(hf[1]); k = next(i for i in range(len(q)) if q[i, 0] > .10); p0 = q[k, :2]; t_ = np.linspace(0, 1, 26)[1:, None]; e_ = np.array([.350, .752]); bz = (1 - t_) ** 2 * p0 + 2 * t_ * (1 - t_) * np.array([.235, .806]) + t_ ** 2 * e_; hf = ('P', np.vstack([hf[1][:k + 1], B.toP(B.liftT(bz))]))
     ye = Curve1D([(.30, .755), (.435, .730), (.75, .672), (1.057, .622), (1.4, .600), (2.4, .592), (2.9, .575), (3.1, .56)], .05); cowl = lambda y: .372 + .12 * y * y; head = lambda y: 1.010 + .11 * y * y
     xs = np.linspace(.36, 3.02, 64); edge = np.column_stack([xs, ye(xs)]); yy = np.linspace(ye(3.02), 0, 16); rear = np.column_stack([3.02 + .05 * (1 - (yy / yy[0]) ** 2), yy])
     c.set_body(B, [hf, ('t', edge), ('t', rear)], [('f', [(0, .295), (.55, .295)]), ('P', [(-1.05, .292), (-.62, .290), (0, .29), (2.60, .29)]), ('s', [(2.80, .30), (3.10, .33)]), ('r', [(.62, .35), (.45, .345), (0, .345)])])
@@ -65,7 +67,7 @@ def build(v):
     ch = S_([(1840, 429), (1390, 450), (1240, 457), (1240, 470), (1390, 461), (1840, 441)], [(0, 441), (185, 431), (940, 391), (1080, 369), (1150, 350), (1180, 335), (1188, 318), (1184, 270), (1172, 152), (1126, 153), (1140, 300), (1138, 322), (1120, 335), (1050, 358), (940, 378), (830, 385), (270, 413), (0, 428)])
     rb = c.tr('D', [(900, 118), (300, 114), (120, 160), (30, 190), (-14, 196), (-14, 236), (15, 245), (40, 275), (130, 440), (145, 460), (178, 466), (500, 476), (900, 481)])
     pil = c.carve(S_([(1000, 452), (1000, 380), (1500, 60), (1640, 60), (1592, 118), (1500, 166), (1300, 286), (1058, 425), (1040, 432)]).difference(dl.buffer(.001))); c.put('montante', 'gloss_black', pil.buffer(-.0012), off=-.0006, depth=.014, hmax=.05)
-    dl = c.carve(dl.buffer(.001)); ch = c.carve(ch); rb = c.carve(rb); c.put('moldura_cromada', bright, ch, off=.003, edge=.0025, depth=.012, hmax=.04)
+    dl = c.carve(dl.buffer(.001)); ch = c.carve(ch); rb = c.carve(rb); c.put('moldura_cromada', 'chrome', ch, off=.003, edge=.0025, depth=.012, hmax=.04)
     g1 = c.tr('B', [(484, 238), (355, 450), (380, 562), (590, 562), (738, 551), (715, 400), (674, 243)], .014); g2 = S_([], [(290, 118), (270, 411), (825, 383), (832, 270), (785, 118)], .012); g3 = S_([], [(850, 113), (941, 373), (1050, 353), (1118, 331), (1135, 317), (1136, 300), (1125, 158), (1083, 113)], .008)
     gl = unary_union([g1, g2, g3]); blk = dl.difference(gl.buffer(.0015))
     for q in ([(236, 80), (232, 104), (185, 425)], [(828, 80), (838, 104), (945, 385)]): blk = blk.difference(LineString(c.px('I', q, 9)).buffer(.0022))
@@ -143,7 +145,7 @@ def build(v):
     q = c.tr('D', [(900, 660), (420, 658), (262, 655), (250, 664), (420, 668), (900, 672)]); c.raised('porton', 'gloss_black', q, -.008, .0015, .002)
     rf = c.tr('D', [(35, 1006), (345, 996), (328, 1024), (16, 1034)], .002); c.raised('defensa_trasera', 'gloss_black', rf.buffer(.0035).difference(rf), -.006, .0016, .001); c.raised('defensa_trasera', 'red_plastic', rf.buffer(-.0004), -.004, .004, .002)
     c.plate('matricula_trasera', (sB, c.px('D', [(620, 748)])[0][1]), off=.010, txt='OUTLANDER PHEV' if ph else 'OUTLANDER'); c.badge('emblema', (sB, c.px('D', [(740, 768 - 160)])[0][1]), three_diamonds(.092), bright, .006, bev=.0018); zt = c.px('D', [(500, 838)])[0][1]
-    c.badge('emblema_modelo', (sB + .435, zt), text('OUTLANDER', .021, spacing=.003, stretch=1.2), bright, .0022, bev=.0004)
+    c.badge('emblema_modelo', (sB + .435, zt), text('OUTLANDER', .021, spacing=.003, stretch=1.2), bright, .0030, base=.0012, bev=.0005)
     if ph: c.badge('emblema_modelo', (sB - .46, zt), text('PHEV', .024, spacing=.003, stretch=1.3), bright, .0022, bev=.0004)
     c.plate('matricula_delantera', (sF, zz(1010, 900)), txt='OUTLANDER PHEV' if ph else 'OUTLANDER', off=.012)
     # --- líneas de corte

@@ -30,14 +30,14 @@ def body(K=K):
         return w
     W.guides = [g for f in feats for g in getattr(f, 'guides', [])] + [(belt, o, .30, 3.3) for o in BELTG]; W.arcs = [a for f in feats for a in getattr(f, 'arcs', [])]
     Xr = Nose(K['r0'], K['r6'], K['r8'], .008); sink = stamp(Polygon([(-.5, .855), (.52, .855), (.655, .885), (.52, 1.018), (.44, 1.030), (-.5, 1.030)]), -.016, .035)
-    B = Body(W, Nose(K['f0'], K['f6'], K['f8'], .006), lambda y, z: Xr(y, z) + sink(y, z), lambda x, y: Hc(np.where(x > .2, x - .13 * y * y * (1 - sstep(x, .9, 1.3)), x)) - hx(x) * (np.abs(y) / .6) ** 2.2 - .011 * sstep(np.abs(y) - yc(x), -.012, .030) * (1 - sstep(x, -.10, .22)),
+    B = Body(W, Nose(K['f0'], K['f6'], K['f8'], .006), lambda y, z: Xr(y, z) + sink(y, z), lambda x, y: Hc(x - .13 * y * y * sstep(x, .02, .30) * (1 - sstep(x, .9, 1.3))) - hx(x) * (np.abs(y) / .6) ** 2.2 - .011 * sstep(np.abs(y) - yc(x), -.012, .030) * (1 - sstep(x, -.10, .22)),
              lambda x, z: np.where(x < 1, .055 + .035 * (1 - sstep(z, .56, .66)), .09 + .05 * sstep(z, 1.1, 1.4)), lambda x: .045 + .035 * sstep(x, .3, 1.0), xa=-.32, ya=.50, xb=2.66, yb=.50, top_slope=Hc.d)
     return B, belt, Hc
 
 
 def build(year):
     silver = year == 2027
-    c = Car(f'outlander-sport-{year}', f'Mitsubishi Outlander Sport {year}', '#8d8fa0' if silver else '#eca400', **({} if silver else dict(paint=dict(c='#f2ae00', m=.72, r=.32))))
+    c = Car(f'outlander-sport-{year}', f'Mitsubishi Outlander Sport {year}', '#a3a4b1' if silver else '#eca400', **({} if silver else dict(paint=dict(c='#f2ae00', m=.72, r=.32))))
     B, belt, Hc = body(); c.B = B; sB, sF = B.sB, B.sF
     c.cams('osport', dict(F=('F', 2.4, 150, 280), f=('F', 1, 0, 0), R=('R', 2.4, 800, 290), r=('R', 1, 0, 0), S=('S', 1, 0, 0)))
     # --- contorno superior: capó / parabrisas / techo
@@ -148,7 +148,7 @@ def build(year):
     c.raised('defensa_trasera', 'red_plastic', c.tr('R', [(162, 1118), (338, 1115), (339, 1144), (166, 1146)], .002), .004, .012, .002)
     pz = c.tr('R', [(790, 930), (600, 930), (600, 1082), (790, 1082)]); c.plate('matricula_trasera', (sB, (pz.bounds[1] + pz.bounds[3]) / 2), off=.014, txt='OUTLANDER SPORT')
     c.badge('emblema', (sB, c.px('R', [(721, 552)])[0][1]), three_diamonds(.092), 'chrome', .006, bev=.0018); q = c.px('R', [(262, 822), (264, 836)])
-    for p, tx in zip(q, ('OUTLANDER', 'SPORT')): c.badge('emblema_modelo', (2 * sB - p[0], p[1]), text(tx, .0145, spacing=.003, stretch=1.35), 'chrome', .0022, bev=.0004)
+    for p, tx, dz in zip(q, ('OUTLANDER', 'SPORT'), (.0025, -.0025)): c.badge('emblema_modelo', (2 * sB - p[0], p[1] + dz), text(tx, .0145, spacing=.003, stretch=1.35), 'chrome', .0030, base=.0012, bev=.0005)
     # --- líneas de corte
     c.cut(('P', c.px('S', [(530, 503), (524, 520), (514, 540), (505, 560), (500, 585), (498.5, 610), (500, 640), (504, 680), (509, 720), (516, 760), (521, 795)], 9, True)) and [('P', c.px('S', [(531, 503), (524, 520), (514, 540), (505, 560), (500, 585), (498.5, 610), (500, 640), (504, 680), (509, 720), (516, 760)], 9, True))])
     c.cut([('P', c.px('S', [(906, 490), (902, 505), (896, 530), (892.5, 560), (891, 600), (891, 660), (889, 690), (887.5, 728), (886, 745)], 9, True))]); c.cut([('P', c.px('S', [(1218, 455), (1228, 474), (1240, 497), (1242.5, 520), (1241, 550), (1237, 585), (1231, 618), (1226, 632)], 9, True))])
