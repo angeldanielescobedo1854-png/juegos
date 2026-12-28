@@ -106,7 +106,7 @@ class Car:
         WS = sy(fix(Polygon(np.vstack([[[cowl(y) + .012, y] for y in Y], [[head(y), y] for y in Y[::-1]]])).intersection(E))); s.put('parabrisas', 'glass_front', WS.buffer(-frit + .004), dom='T', off=-.005, edge=0, shrink=0, rim=False); s.put('parabrisas', 'gloss_black', WS.buffer(-.003).difference(WS.buffer(-frit)), dom='T', off=-.0035, depth=.010)
         s.roof_poly = sy(fix(E.intersection(Polygon(np.vstack([[[head(y), y] for y in Y], [[9, .95], [9, 0]]])))))
         if roof: s.put('techo', roof_mat, s.roof_poly.buffer(-.004), dom='T', depth=.012, hmax=.045)
-        X = B.liftT([[head(0) - .06, 0]])[0]; s.sc.add('parabrisas', 'interior_dark', rbox((X[0], 0, X[2] - .045), (.10, .10, .035), .01))
+        X = B.liftT([[head(0) - .06, 0]])[0]; s.sc.add('parabrisas', 'interior_dark', rbox((X[0] - .03, 0, X[2] - .085), (.09, .10, .035), .01))
 
     def roofline(s): return [('t', s.edge), ('t', s.rear_edge)]
 
@@ -210,8 +210,10 @@ class Car:
 
     def badge(s, comp, q, geom, mat='chrome', h=.004, ang=0, both=False, base=0.0, bev=.0008):
         """Emblema/letras apoyados en la superficie del dominio P (se lee desde fuera)."""
-        g0 = rotate(geom, ang, origin=(0, 0))
-        def mk(f): return panel(s.B, 'P', translate(scale(g0, f, 1, origin=(0, 0)), *q), off=base + h, edge=bev, depth=h, step=.004, hmax=.03, tol=12)
+        g0 = rotate(geom, ang, origin=(0, 0)); from shapely.ops import transform
+        us = q[0] + np.linspace(-.45, .45, 181); L_ = s.B.liftP(np.column_stack([us, np.full(181, q[1])])); al = np.r_[0, np.cumsum(np.linalg.norm(np.diff(L_, axis=0), axis=1))]; al -= al[90]   # longitud real sobre la chapa: las letras no se deforman en las esquinas
+        warp = lambda g: transform(lambda x, y: (np.interp(np.asarray(x), al, us), np.asarray(y) + q[1]), g)
+        def mk(f): return panel(s.B, 'P', warp(scale(g0, f, 1, origin=(0, 0))), off=base + h, edge=bev, depth=h, step=.004, hmax=.03, tol=12)
         if both: s.sc.add(comp + '_R', mat, mk(-1)); s.sc.add(comp + '_L', mat, mk(1).mirror())   # visto desde fuera, s crece hacia la izquierda en y>0
         else: s.sc.add(comp, mat, mk(-1))
 

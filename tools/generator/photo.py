@@ -22,6 +22,12 @@ class Camera:
     def plane(s, px, axis, v): d = s.rays(px); o = s.p[3:6]; return o + d * ((v - o[axis]) / d[:, axis])[:, None]
 
 
+def look(o, t, f, W, H):
+    """Vector de cámara que mira de `o` a `t` con el horizonte nivelado."""
+    o, t = np.array(o, float), np.array(t, float); d = t - o; d /= np.linalg.norm(d); r = np.cross(d, [0, 0, 1.]); r /= np.linalg.norm(r); M = np.array([r, np.cross(d, r), d]); th = np.arccos(np.clip((np.trace(M) - 1) / 2, -1, 1))
+    return np.r_[f, W / 2, H / 2, o, np.array([M[2, 1] - M[1, 2], M[0, 2] - M[2, 0], M[1, 0] - M[0, 1]]) / (2 * np.sin(th)) * th]
+
+
 def solve(wheels, extra, wb, R, side=-1, front=True, y=.87, rim=.25, track=.785, size=(1600, 1200), D=9., azs=(25, 40, 55), f0=2600.):
     """wheels: {'f'|'r': (cubo, arriba, abajo, izquierda, derecha)} en px; extra: [(X, px, peso)]."""
     W, H = size; X, U, w = [], [], []
@@ -56,8 +62,10 @@ def bundle(views, wb, R, width=.88, prior=(), rim=None, free_rim=.245, seed=None
     Los puntos son simétricos (cerca y<0, lejos y>0); los que empiezan por '0' están en el plano central. prior: [(punto, eje, valor, sigma)]."""
     ids = list(views); cams = {}
     for k in ids:
-        v = views[k]; ex = [((x, s * .785, 0), p, .5) for x, s, p in v.get('ground', [])]
-        cams[k] = solve(v['wheels'], ex, wb, R, front=v.get('front', True), azs=v.get('azs', (25, 40, 55)), f0=v.get('f0', 4000), D=v.get('D', 12.), y=width - .01)[0]
+        v = views[k]
+        if 'init' in v: cams[k] = np.array(v['init'], float); continue
+        ex = [((x, s * .785, 0), p, .5) for x, s, p in v.get('ground', [])]
+        cams[k] = solve(v['wheels'], ex, wb, R, front=v.get('front', True), azs=v.get('azs', (25, 40, 55)), f0=v.get('f0', 4000), D=v.get('D', 12.), y=width - .01, rim=free_rim, size=v.get('size', (1600, 1200)))[0]
     names = sorted({n for v in views.values() for n in v['obs']}); X0 = []
     for n in names: X0.append([(seed or {}).get(n, (wb / 2 + (-1.9 if any(n in views[k]['obs'] and views[k].get('front') for k in ids) else 1.9), .5, .8))][0])
     nc = len(ids); a = np.linspace(0, 2 * np.pi, 121); ix = {n: i for i, n in enumerate(names)}
@@ -67,7 +75,7 @@ def bundle(views, wb, R, width=.88, prior=(), rim=None, free_rim=.245, seed=None
         for k, p in zip(ids, cs):
             C = Camera(p); v = views[k]
             for w, x in (('f', 0.), ('r', wb)):
-                if w not in v['wheels']: continue
+                if w not in v.get('wheels', {}): continue
                 E = C.project(np.column_stack([x + r * np.cos(a), np.full(121, -yr), R + r * np.sin(a)])); W = v['wheels'][w]
                 if W[0] is not None: e += list((C.project([[x, -yc, R]])[0] - W[0]) * .4)
                 for (i, ax), pt in zip(((E[:, 1].argmin(), 1), (E[:, 1].argmax(), 1), (E[:, 0].argmin(), 0), (E[:, 0].argmax(), 0)), W[1:]):
@@ -77,7 +85,7 @@ def bundle(views, wb, R, width=.88, prior=(), rim=None, free_rim=.245, seed=None
                 Y = X[ix[n]] * [1, 0 if n[0] == '0' else 1, 1]
                 for px, s in ((pn, -1), (pf, 1)):
                     if px is not None: e += list((C.project([Y * [1, s, 1]])[0] - px) * .7)
-            e += [(p[1] - 800) * .02, (p[2] - 600) * .02]
+            W_, H_ = v.get('size', (1600, 1200)); e += [(p[1] - W_ / 2) * .02, (p[2] - H_ / 2) * .02]
         e += [(yr - width + .01) * 150, (r - free_rim) * 300, (yc - yr + .02) * 150]
         e += [(X[ix[n]][i] - v) / s for n, i, v, s in prior] + list(((X - np.array(X0)) * .02).ravel()); return np.array(e, float)
     q0 = np.r_[np.concatenate([cams[k][:9] for k in ids]), width - .01, free_rim, width - .03, np.ravel(X0)]

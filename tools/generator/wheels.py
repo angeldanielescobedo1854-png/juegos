@@ -72,6 +72,13 @@ def design(k):
         m = R(Polygon([(-.287, .10), (-.467, .654), (-.528, .826)] + ar(.982, 122.6, 68.4, 26) + [(.214, .776), (.172, .936), (-.147, .936), (-.369, .686), (-.209, .027)]), .004); core = Point(0, 0).buffer(.225, 48); q = Polygon([(-.9, .56), (-.467, .654), (-.369, .686), (0, .80), (.5, .80), (.5, 1.1), (-.9, 1.1)])
         d1 = bar((.02, .20), (.255, .80), .060, .040); d2 = bar((.02, .20), (-.125, .93), .055, .040); sl = lambda a, b: -.040 * np.clip(np.hypot(a, b) / .2677 - .80, 0, 1)
         return [(.012, 'd', unary_union([core, spin(m.buffer(.022), 5), spin(d1, 5), spin(d2, 5), ann(.93, .985)]).intersection(rim_), 's'), (.004, 'd', core.buffer(-.01), 'r'), (0, 'f', spin(m.difference(q.buffer(.001)), 5), 'b'), (0, 'f', spin(m.intersection(q.buffer(-.001)), 5), 'b', sl)]
+    if k == 'cross9':        # Xpander Cross 17": tres grupos de brazos en L y tres rectos, mecanizados sobre negro
+        L = Polygon([(-.515, .855), (-.33, .938), (-.195, .665), (-.085, .660), (-.085, .585), (-.326, .585)]); LL = unary_union([L, scale(L, -1, 1, origin=(0, 0))]); s1 = Polygon([(-.058, -.62), (.058, -.62), (.058, -.985), (-.058, -.985)])
+        core = unary_union([Point(0, 0).buffer(.34, 48), spin(Polygon([(-.35, .60), (.35, .60), (.24, .18), (-.24, .18)]), 3), spin(Polygon([(-.20, -.25), (.20, -.25), (.075, -.62), (-.075, -.62)]), 3)]); dk = unary_union([core, spin(LL.buffer(.022, join_style=2), 3), spin(s1.buffer(.022, join_style=2), 3), ann(.93, .985)]).intersection(rim_)
+        return [(.016, 'd', dk, 's'), (.004, 'd', core.buffer(-.012, join_style=2).difference(spin(box(-.055, .42, .055, .58), 3)), 'r'), (0, 'f', spin(LL, 3).intersection(rim_), 'b'), (0, 'f', spin(s1, 3).intersection(rim_), 'b')]
+    if k == 'blade9':        # Xpander 17": 9 hojas mecanizadas con contrahoja gris
+        m = Polygon([(-.03, -.985), (.12, -.985), (.135, -.56), (.055, -.27), (-.01, -.56)]); g = Polygon([(-.03, -.985), (-.20, -.965), (-.115, -.55), (.02, -.24), (.055, -.27), (-.01, -.56)]); core = Point(0, 0).buffer(.30, 48)
+        return [(.014, 'd', unary_union([core, spin(unary_union([m, g]).buffer(.012), 9), ann(.94, .985)]).intersection(rim_), 's'), (.004, 'd', core.buffer(-.01), 'r'), (.003, 'd', spin(g.buffer(-.004), 9).intersection(rim_), 'b'), (0, 'f', spin(m, 9).intersection(rim_), 'b')]
     if k == 'tri5':          # Xpander Cross 17"
         a = bar((.05, .12), (-.02, .96), .13, .20); b = bar((.03, .50), (.44, .86), .15, .17); c = bar((.0, .60), (-.30, .90), .07, .10); m = unary_union([spin(a, 5), spin(b, 5), spin(c, 5)])
         return [(.007, 'd', unary_union([hub, lip, m.buffer(.022)]).intersection(Point(0, 0).buffer(1, 96)), 's'), (0, 'f', R(unary_union([m, ann(.90, .965)]).intersection(ann(.2, .965)), .01), 'r')]
@@ -148,7 +155,7 @@ def build(scene, comp, R, rim, width, kind, tread='road', face='wheel_silver', d
     scene.add(comp, 'tire', tyre(R, rim + .004, width, tread, size)); y1 = width / 2 * .80; solid = kind in ('y6', 'multi8', 'turb5')
     # aro: pestaña redondeada, asiento y garganta
     lipm = face if solid else 'wheel_lip' if face != 'wheel_black' else 'wheel_black'
-    flush = kind in ('swirl5', 'blade6', 'hook5')   # la cara mecanizada llega hasta el canto del aro
+    flush = kind in ('swirl5', 'blade6', 'hook5', 'cross9', 'blade9')   # la cara mecanizada llega hasta el canto del aro
     lip = [(rim * .925, y1 - .024), (rim * .935, y1 - .012), (rim * .952, y1 - .005), (rim * .970, y1 - .0005), (rim * .985, y1 + .0015), (rim + .001, y1 + .0025), (rim + .006, y1 + .0018), (rim + .0085, y1 - .001), (rim + .009, y1 - .012), (rim - .002, y1 - .018)]
     if flush: lip = [(rim * .955, y1 - .040), (rim * .968, y1 - .012), (rim * .980, y1 - .0045), (rim * .988, y1 - .0010), *lip[5:]]; lipm = face
     scene.add(comp, lipm, outward(lathe(lip, 128, 40)))

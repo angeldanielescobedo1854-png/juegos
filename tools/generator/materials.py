@@ -13,7 +13,7 @@ def lib(color, **over):
         'satin': dict(c='#b4b8bc', m=.92, r=.30),
         'chrome': dict(c='#dfe2e5', m=1.0, r=.09),
         'chrome_dark': dict(c='#6d7175', m=1.0, r=.18),
-        'silver': dict(c='#c9ccd0', m=.55, r=.34),
+        'silver': dict(c='#b9bcc0', m=.80, r=.33),
         'glass': dict(c='#0d1214', a=.38, r=.03, m=.0, ds=True),
         'glass_dark': dict(c='#07090a', a=.78, r=.03, ds=True),
         'glass_front': dict(c='#10181a', a=.26, r=.03, ds=True),
