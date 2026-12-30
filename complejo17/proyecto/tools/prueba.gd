@@ -293,22 +293,34 @@ func boton_m(b: int) -> void:
 	for x in [true, false]: var e := InputEventJoypadButton.new(); e.button_index = b; e.pressed = x; Input.parse_input_event(e); await get_tree().process_frame; await get_tree().process_frame
 func prueba_mando() -> void:
 	J.coloca(Vector3(0, 0.05, -4), Vector2(0.3, 0)); await espera(0.4); var l := J.encendida
-	await gatillo(JOY_AXIS_TRIGGER_RIGHT, [0.2, 0.55, 0.7, 0.9, 1.0, 0.8, 0.0]); comp("RT cambia la linterna una sola vez", float(J.encendida), float(not l), 0); await gatillo(JOY_AXIS_TRIGGER_RIGHT, [0.6, 1.0, 0.0]); comp("RT otra vez la devuelve", float(J.encendida), float(l), 0)
-	var p: Puerta = M.puertas.values().filter(func(x): return not x.bloqueada and x.ang < 0.05)[0]; J.objetivo = p; J.set_process(false); var ev := InputEventJoypadMotion.new(); ev.axis = JOY_AXIS_TRIGGER_LEFT; ev.axis_value = 1.0; var m0: float = p.meta; J._unhandled_input(ev); var m1: float = p.meta; J._unhandled_input(ev); comp("LT abre la puerta apuntada", float(m1 != m0), 1, 0); comp("y mantenido no la vuelve a cerrar", p.meta, m1, 0); J.set_process(true); J.objetivo = null; await espera(0.2)
+	await gatillo(JOY_AXIS_TRIGGER_RIGHT, [0.2, 0.55, 0.7, 0.9, 1.0, 0.8, 0.0]); comp("RT cambia la linterna una sola vez", float(J.encendida), float(not l), 0); await espera(0.3); await gatillo(JOY_AXIS_TRIGGER_RIGHT, [0.6, 1.0, 0.0]); comp("RT otra vez la devuelve", float(J.encendida), float(l), 0)
+	await gatillo(JOY_AXIS_TRIGGER_RIGHT, [0.5]); l = J.encendida # esquema con reposo a medias, el que fallaba
+	for i in 2: await espera(0.3); await gatillo(JOY_AXIS_TRIGGER_RIGHT, [0.7, 1.0, 0.8, 0.5]); comp("RT con reposo a medias, pulsacion %d" % (i + 1), float(J.encendida), float(l if i else not l), 0)
+	await gatillo(JOY_AXIS_TRIGGER_RIGHT, [0.0]); await espera(0.3)
+	var p: Puerta = M.puertas.values().filter(func(x): return not x.bloqueada and x.ang < 0.05 and x.meta < 0.05)[0]; J.set_process(false); J.objetivo = p; var m0: float = p.meta
+	await gatillo(JOY_AXIS_TRIGGER_LEFT, [0.5, 0.9, 1.0, 0.9]); comp("LT abre la puerta apuntada", float(p.meta != m0), 1, 0); var m1: float = p.meta; await gatillo(JOY_AXIS_TRIGGER_LEFT, [1.0, 0.95, 1.0]); comp("y mantenido no la vuelve a cerrar", p.meta, m1, 0); await gatillo(JOY_AXIS_TRIGGER_LEFT, [0.5, 0.0]); await espera(0.3)
+	# mando generico de Android: gatillos como boton, con los ejes cambiados de lado
+	P.mando.genericos[0] = true; l = J.encendida; m1 = p.meta; await gatillo(JOY_AXIS_TRIGGER_RIGHT, [0.8]); await boton_m(JOY_BUTTON_MISC1); await gatillo(JOY_AXIS_TRIGGER_RIGHT, [1.0, 0.0]); await espera(0.3); comp("LT como boton con ejes cambiados usa la puerta", float(p.meta != m1), 1, 0); comp("   y no toca la linterna", float(J.encendida), float(l), 0)
+	await gatillo(JOY_AXIS_TRIGGER_LEFT, [0.8]); await boton_m(JOY_BUTTON_PADDLE1); await gatillo(JOY_AXIS_TRIGGER_LEFT, [0.0]); await espera(0.3); comp("RT como boton cambia la linterna", float(J.encendida), float(not l), 0)
+	P.mando._olvida(0); await gatillo(JOY_AXIS_TRIGGER_RIGHT, [1.0, 0.0]); await espera(0.3); comp("generico solo con ejes", float(J.encendida), float(l), 0); P.mando.genericos.clear(); J.objetivo = null; J.set_process(true); await espera(0.2)
+	Input.add_joy_mapping("0123456789abcdef0123456789abcdef,Prueba," + Mando.ESQUEMA); l = J.encendida
 	await boton_m(JOY_BUTTON_LEFT_SHOULDER); comp("LB abre la bolsa", float(P.ui.nombre == "inventario"), 1, 0); await boton_m(JOY_BUTTON_LEFT_SHOULDER); comp("LB la cierra", float(P.ui.nombre == ""), 1, 0)
 	await boton_m(JOY_BUTTON_START); comp("Start abre el menu", float(P.ui.nombre == "pausa"), 1, 0); get_viewport().gui_release_focus(); await boton_m(JOY_BUTTON_DPAD_DOWN); comp("en el movil la cruceta elige", float(get_viewport().gui_get_focus_owner() != null), 1, 0); await boton_m(JOY_BUTTON_START); comp("Start lo cierra", float(P.ui.nombre == ""), 1, 0)
 	for b in [JOY_BUTTON_A, JOY_BUTTON_Y, JOY_BUTTON_BACK]: await boton_m(b)
 	comp("los botones de antes ya no actuan", float(P.ui.nombre == "" and J.encendida == l), 1, 0)
 	await gatillo(JOY_AXIS_LEFT_Y, [-1.0]); await espera(0.8); var v1 := Vector2(J.velocity.x, J.velocity.z).length(); var e := InputEventJoypadButton.new(); e.button_index = JOY_BUTTON_LEFT_STICK; e.pressed = true; Input.parse_input_event(e); await espera(0.5); var v2 := Vector2(J.velocity.x, J.velocity.z).length(); e = e.duplicate(); e.pressed = false; Input.parse_input_event(e); await gatillo(JOY_AXIS_LEFT_Y, [0.0]); comp("palanca izquierda camina", v1, 3.1, 0.2); comp("su clic corre", v2, 5.6, 0.3); await espera(0.5)
 func prueba_cuerpo() -> void:
-	for c in [[0.5, 0.7], [0.35, 0.6], [0.6, 1.2], [0.7, 1.8]]:
+	for c in [[0.6, 0.7], [0.55, 0.6], [0.65, 1.2], [0.75, 1.8]]:
 		await desplaza(-c[0], c[1]); comp("bajar %.2f m en %.1f s agacha" % c, float(J.agachado), 1, 0); await espera(2.0); comp("   sigue agachado", float(J.agachado), 1, 0)
 		await gira(Vector3.UP, 40, 0.5); await gira(Vector3.UP, -40, 0.5); await desplaza(c[0], c[1]); comp("   subir levanta", float(J.agachado), 0, 0)
-	await desplaza(-0.10, 0.4); await gira(Vector3.RIGHT, -50, 0.5); await gira(Vector3.RIGHT, 50, 0.5); await desplaza(0.10, 0.4); comp("mirar abajo no agacha", float(J.agachado), 0, 0)
+	for c in [[0.15, 0.4], [0.25, 0.5], [0.35, 0.7]]: await desplaza(-c[0], c[1]); comp("bajar solo %.2f m no agacha" % c[0], float(J.agachado), 0, 0); await desplaza(c[0], c[1])
+	for c in [[60.0, 0.3], [80.0, 0.6], [80.0, 1.2]]: # apuntar abajo con el brazo o el cuello: gira y baja un poco a la vez
+		gira(Vector3.RIGHT, -c[0], c[1]); await desplaza(-0.25, c[1]); comp("apuntar abajo %d grados no agacha" % c[0], float(J.agachado), 0, 0); gira(Vector3.RIGHT, c[0], c[1]); await desplaza(0.25, c[1])
+	gira(Vector3.RIGHT, -25, 0.8); await desplaza(-0.7, 0.8); comp("agacharse mirando algo abajo si cuenta", float(J.agachado), 1, 0); gira(Vector3.RIGHT, 25, 0.8); await desplaza(0.7, 0.8); comp("   subir levanta", float(J.agachado), 0, 0)
 	for i in 10: _ay = 6.0 * (1 if i % 2 else -1); await espera(0.07)
 	for x in [0.6, 0.0, -0.6, 0.0]:
 		_ay = 0.0; _error = x; await espera(3.0); comp("sensor descalibrado %.1f no agacha" % x, float(J.agachado), 0, 0)
-		await desplaza(-0.5, 0.8); comp("   y sigue notando la bajada", float(J.agachado), 1, 0); await desplaza(0.5, 0.8); comp("   y la subida", float(J.agachado), 0, 0)
+		await desplaza(-0.65, 0.8); comp("   y sigue notando la bajada", float(J.agachado), 1, 0); await desplaza(0.65, 0.8); comp("   y la subida", float(J.agachado), 0, 0)
 	_ay = 0.0; await espera(8.0); comp("sacudidas y reposo no agachan", float(J.agachado), 0, 0)
 func _sensor() -> Dictionary:
 	var r := func(): return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * _ruido
@@ -337,7 +349,8 @@ func prueba_vr() -> void:
 	Ajustes.pon("vr_ipd", 63.0); await foto("vr_2pasillo"); await gira(Vector3.BACK, 20, 0.4); await foto("vr_3ladeada"); await gira(Vector3.BACK, -20, 0.4)
 	await prueba_cuerpo()
 	J.coloca(Vector3(11.6, 0.05, 9.4), Vector2(-1.2, 0)); await espera(0.6); comp("respeta los giros del propio juego", rad_to_deg(J.guinada), rad_to_deg(-1.2), 1.0); await foto("vr_4oficina"); P.ui.subtitulo("Se ruega a las familias que permanezcan en…", 9); J.coloca(Vector3(0.4, 0.05, 40), Vector2(0, 0)); await espera(0.6); await foto("vr_5fuera")
-	P.pausa(); P.ui._pest = 4; P.ui.abre_ajustes(P.ui.abre_pausa); await foto("vr_6menu"); P.reanuda(); await espera(0.2)
+	P.pausa(); P.ui._pest = 4; P.ui.abre_ajustes(P.ui.abre_pausa); await foto("vr_6menu"); P.ui._pest = 2; P.ui.abre_ajustes(P.ui.abre_pausa); await gatillo(JOY_AXIS_TRIGGER_LEFT, [1.0, 0.0]); for n in P.ui.menu.find_children("*", "ScrollContainer", true, false): n.scroll_vertical = 9999
+	await foto("vr_8mando"); P.reanuda(); await espera(0.2)
 	J.coloca(Vector3(0, 0.05, -4), Vector2(0.3, 0)); await espera(0.3); V.pide(false); J.coloca(Vector3(0, 0.05, -4), Vector2(0.3, 0)); await espera(1.0)
 	var desp := [get_viewport().disable_3d, J.cam.fov, get_viewport().scaling_3d_scale, P.ui.lente.visible, P.ui.tactil.visible, P.ui.raiz.get_child_count(), J.cam.global_transform.basis]
 	for i in 6: comp("al apagar se restaura %s" % ["la vista 3D", "el campo de vision", "la resolucion", "el filtro", "lo tactil", "la interfaz"][i], float(desp[i]), float(antes[i]), 0.0001)

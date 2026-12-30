@@ -19,13 +19,15 @@ Hecho con Godot 4.5 y GDScript (renderizador *Compatibility*). Tiene dos finales
 | Bolsa | Tab o I | LB |
 | Menú | Esc o P | Start |
 
+Si LT y RT salen al revés, se cambian en *Ajustes › Controles*, donde también se ve qué botón llega del mando.
+
 En móvil: palanca a la izquierda, mirar a la derecha y botones que se pueden mover, escalar y atenuar en *Ajustes › Táctil*.
 
 ### Modo VR (visores en los que se mete el móvil)
 
 *Ajustes › VR › Modo VR*. Divide la pantalla en dos vistas de borde curvo, una por ojo, con la corrección de lente de los visores tipo Cardboard, y la cabeza dirige la mirada con el giroscopio. *Separación de ojos* va de 55 a 75 mm (63 de fábrica).
 Al entrar en la partida, mira al frente durante la cuenta atrás para calibrar. Para abrir el menú, mantén un dedo en la pantalla.
-Si bajas el cuerpo unos 25 cm o más, el personaje se agacha, y se levanta cuando te levantas. Para caminar hace falta un mando o teclado conectado al móvil. En navegador, los sensores solo funcionan con `https`.
+Si te agachas del todo (medio metro o más), el personaje se agacha, y se levanta cuando te levantas. Bajar un poco o mirar hacia abajo no cuenta. Para caminar hace falta un mando o teclado conectado al móvil. En navegador, los sensores solo funcionan con `https`.
 
 ## Cómo está hecho (`proyecto/scripts`)
 
@@ -38,6 +40,7 @@ Si bajas el cuerpo unos 25 cm o más, el personaje se agacha, y se levanta cuand
 | `interactivo.gd`, `puerta.gd`, `ascensor.gd` | Objetos, puzles, puertas, montacargas |
 | `director.gd`, `presencia.gd` | Director de tensión (30 sucesos) y la figura |
 | `sonido.gd` | Ambientes, sonido espacial que se propaga por las puertas, voces, música |
+| `mando.gd` | Gatillos del mando en todas sus variantes |
 | `vr.gd` | Modo VR: cámaras de los dos ojos, sensores, calibración |
 | `partida.gd`, `ajustes.gd` | Guardado y configuración |
 | `interfaz.gd`, `visor.gd`, `principal.gd` | Menús, inventario, examen de objetos, estados y finales |

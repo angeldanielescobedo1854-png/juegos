@@ -68,20 +68,11 @@ func mira(rel: Vector2) -> void:
 	if not activo: return
 	guinada = wrapf(guinada - rel.x, -PI, PI); cabeceo = clampf(cabeceo - rel.y * (-1.0 if Ajustes.v.invertir else 1.0), -1.45, 1.45)
 
-var _gatillo := {"interactuar": false, "linterna": false}
-## un gatillo manda muchos avisos mientras baja: solo cuenta el primero, hasta que se suelta
-func _aprieta(e: InputEvent, a: String) -> bool:
-	if not e.is_action_pressed(a): return false
-	if not e is InputEventJoypadMotion: return true
-	if _gatillo[a]: return false
-	_gatillo[a] = true; return true
-
 func _unhandled_input(e: InputEvent) -> void:
-	var usa := _aprieta(e, "interactuar"); var enciende := _aprieta(e, "linterna")
 	if not activo: return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: mira(e.relative * 0.0021 * Ajustes.v.sens)
-	elif usa: interactua()
-	elif enciende: alterna_linterna()
+	elif e.is_action_pressed("interactuar"): interactua()
+	elif e.is_action_pressed("linterna"): alterna_linterna()
 	elif e.is_action_pressed("agachar") and Ajustes.v.agachar_fijo: agacha_tactil = not agacha_tactil
 
 func alterna_linterna() -> void:
@@ -143,7 +134,6 @@ func _cabe() -> bool:
 
 func _process(dt: float) -> void:
 	if mundo == null: return
-	for a in _gatillo: if _gatillo[a] and Input.get_action_raw_strength(a) < 0.35: _gatillo[a] = false
 	if activo:
 		var g := Input.get_vector("mira_izq", "mira_der", "mira_arr", "mira_aba")
 		if g != Vector2.ZERO: mira(g * dt * 2.4 * Ajustes.v.sens)

@@ -42,7 +42,11 @@ var _cuenta := 0.0
 var _dedo := -1
 var _pulsado := 0.0
 # agacharse con el cuerpo: aceleracion vertical -> velocidad -> altura, solo durante cada movimiento
-const BAJA := 0.24          # metros que hay que bajar (o subir) de una vez
+const BAJA := 0.45          # metros que hay que bajar de una vez: agacharse del todo, no solo un poco
+const SUBE := 0.30          # y que hay que subir para levantarse
+const CUELLO := 0.25        # lo que baja el movil por metro de radio al inclinar la cabeza: eso no es agacharse
+var _punta := 0.0           # velocidad maxima del movimiento
+var _cab := 0.0             # inclinacion de la mirada en el punto mas alto
 var _sube := NAN            # fuerza vertical medida, m/s2; en reposo vale el peso. NAN: sin acelerometro
 var _peso := 0.0
 var _peso_t := 0.0
@@ -116,10 +120,10 @@ func _mueve_cabeza(dt: float) -> void:
 	else: _desvio += angle_difference(_ultima, j.guinada) # giros del propio juego o del mando
 	_ultima = wrapf(e.y + _desvio, -PI, PI); j.guinada = _ultima; j.cabeceo = e.x; j.alabeo = e.z
 
-func _olvida_altura() -> void: _vy = 0.0; _y = 0.0; _alta = 0.0; _baja = 0.0; _parado = 0.0
+func _olvida_altura() -> void: _vy = 0.0; _y = 0.0; _alta = 0.0; _baja = 0.0; _parado = 0.0; _punta = 0.0; _cab = P.jugador.cabeceo if P and P.jugador else 0.0
 
 ## El movil no sabe a que altura esta, pero si nota el tiron al bajar y al subir. Se integra dos veces y se pone a cero en cada
-## pausa, para que el error no se acumule. Mirar abajo no cuenta: gira la cabeza, pero apenas la baja.
+## pausa, para que el error no se acumule. Mirar abajo o bajar solo un poco no cuenta.
 func _altura(dt: float) -> void:
 	if is_nan(_sube): return
 	if _peso_t < 1.0: # el primer segundo mide el peso (y el signo: iPhone lo da al reves)
@@ -129,10 +133,15 @@ func _altura(dt: float) -> void:
 	_llano = _llano + dt if absf(_sube - _media) < 0.25 else 0.0; _media = lerpf(_media, _sube, 1.0 - exp(-dt * 8.0))
 	if _llano > 0.55: _peso = lerpf(_peso, _media, minf(dt * 6.0, 1.0)); _olvida_altura(); return # nadie acelera igual tanto rato: es error del sensor
 	if _parado > 0.33 and absf(_vy) < 0.35 or _parado > 0.8: _peso = lerpf(_peso, _sube, minf(dt * 2.0, 1.0)); var q := _parado; _olvida_altura(); _parado = q; return
-	_vy = (_vy + a * dt) * exp(-dt * 0.08); _y += _vy * dt; _alta = maxf(_alta, _y); _baja = minf(_baja, _y)
-	var j := P.jugador; if not P.jugando() or _cuenta > 0.0: return
-	if not j.agacha_tactil and _alta - _y > BAJA and _vy < -0.2: j.agacha_tactil = true; _por_cuerpo = true; _baja = _y; _alta = _y
-	elif j.agacha_tactil and _y - _baja > BAJA and _vy > 0.2: j.agacha_tactil = false; _por_cuerpo = false; _alta = _y; _baja = _y
+	_vy = (_vy + a * dt) * exp(-dt * 0.08); _y += _vy * dt; _baja = minf(_baja, _y)
+	var j := P.jugador
+	if _y >= _alta: _alta = _y; _cab = j.cabeceo
+	if signf(_vy) != signf(_punta) or absf(_vy) > absf(_punta): _punta = _vy
+	if not P.jugando() or _cuenta > 0.0: return
+	# solo cuando el movimiento ya frena, es decir, al llegar abajo; un error del sensor nunca frena
+	var frena := absf(_punta) > 0.35 and absf(_vy) < absf(_punta) * 0.5; var giro := CUELLO * absf(sin(j.cabeceo) - sin(_cab))
+	if not j.agacha_tactil and frena and _punta < 0.0 and _alta - _y > BAJA + giro: j.agacha_tactil = true; _por_cuerpo = true; _olvida_altura()
+	elif j.agacha_tactil and frena and _punta > 0.0 and _y - _baja > SUBE + giro: j.agacha_tactil = false; _por_cuerpo = false; _olvida_altura()
 
 ## lo que se mira ahora pasa a ser el frente nivelado
 func _fija_frente() -> void:

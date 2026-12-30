@@ -142,7 +142,9 @@ func abre_ajustes(atras: Callable) -> void:
 			_bot(g, "Mostrar rendimiento", func(): _fps.visible = not _fps.visible)
 		1: for e in [["General", "vol_general"], ["Ambiente", "vol_ambiente"], ["Efectos", "vol_efectos"], ["Voces", "vol_voces"], ["Música", "vol_musica"]]: _des(g, e[0], e[1], 0, 1)
 		2:
-			_des(g, "Sensibilidad del ratón", "sens", 0.2, 3.0); _si(g, "Invertir eje vertical", "invertir"); _si(g, "Correr siempre", "correr_fijo"); _si(g, "Agacharse con una pulsación", "agachar_fijo")
+			_des(g, "Sensibilidad del ratón", "sens", 0.2, 3.0); _si(g, "Invertir eje vertical", "invertir"); _si(g, "Correr siempre", "correr_fijo"); _si(g, "Agacharse con una pulsación", "agachar_fijo"); _si(g, "Intercambiar LT y RT del mando", "gatillos_inv")
+			var ul := _l("Pulsa un botón del mando para comprobarlo.", fx, 18, AMAR); g.add_child(ul); var rec := func(x): ul.text = "Botón recibido: %s" % x
+			P.mando.recibido.connect(rec); ul.tree_exiting.connect(func(): P.mando.recibido.disconnect(rec))
 			for e in [["", "Teclado", "Mando"], ["Moverse", "W A S D", "Palanca izq."], ["Interactuar", "E", "LT"], ["Usar linterna", "F", "RT"], ["Correr", "Mayús", "Clic palanca izq."], ["Agacharse", "Ctrl / C", "B"], ["Bolsa", "Tab / I", "LB"], ["Menú", "Esc / P", "Start"]]:
 				var r := HBoxContainer.new(); var c1 := TENUE if e[0] != "" else AMAR
 				for k in 3: var a := _l(e[k], fx if k == 0 else fm, 18 if k == 0 else 17, c1 if k == 0 or e[0] == "" else CREMA); a.size_flags_horizontal = Control.SIZE_EXPAND_FILL; a.size_flags_stretch_ratio = 1.0; a.custom_minimum_size.x = 10; a.clip_text = true; r.add_child(a)
@@ -158,7 +160,7 @@ func _pestana_vr(g: Control) -> void:
 	_fila(g, "Modo VR", h); _des(g, "Separación de ojos", "vr_ipd", 55, 75, 1, " mm"); var ca := _bot(g, "Calibrar la orientación", func(): P.vr.calibra(); P.vr.mensaje = "Al volver al juego, mira al frente durante cinco segundos."; P.vr.estado_cambiado.emit())
 	if OS.has_feature("web") and Ajustes.movil: _bot(g, "Pantalla completa", func(): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN))
 	var l := _l("", fx, 18, AMAR); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; g.add_child(l)
-	var a := _l("Para visores en los que se mete el móvil. Al mover la cabeza cambia hacia dónde miras; si bajas el cuerpo, el personaje se agacha. Para caminar hace falta un mando. Para volver a este menú, mantén un dedo en la pantalla.", fx, 17, TENUE); a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; g.add_child(a)
+	var a := _l("Para visores en los que se mete el móvil. Al mover la cabeza cambia hacia dónde miras; si te agachas del todo, el personaje se agacha. Para caminar hace falta un mando. Para volver a este menú, mantén un dedo en la pantalla.", fx, 17, TENUE); a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; g.add_child(a)
 	var f := func(): l.text = P.vr.mensaje; ca.disabled = P.vr.estado != ModoVR.ENCENDIDO; bs[0].set_pressed_no_signal(P.vr.estado == ModoVR.APAGADO); bs[1].set_pressed_no_signal(P.vr.estado != ModoVR.APAGADO)
 	f.call(); P.vr.estado_cambiado.connect(f); l.tree_exiting.connect(func(): P.vr.estado_cambiado.disconnect(f))
 
