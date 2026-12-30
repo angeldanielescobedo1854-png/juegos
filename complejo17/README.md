@@ -12,12 +12,12 @@ Hecho con Godot 4.5 y GDScript (renderizador *Compatibility*). Tiene dos finales
 | Acción | Teclado y ratón | Mando |
 |---|---|---|
 | Moverse / mirar | WASD / ratón | palancas |
-| Usar | E | A |
-| Linterna | F | Y |
-| Correr | Mayús | L3 |
+| Interactuar | E | LT |
+| Usar lo que llevas en la mano (linterna) | F | RT |
+| Correr | Mayús | clic de la palanca izquierda |
 | Agacharse | Ctrl o C | B |
-| Inventario | Tab o I | Atrás |
-| Pausa | Esc o P | Menú |
+| Bolsa | Tab o I | LB |
+| Menú | Esc o P | Start |
 
 En móvil: palanca a la izquierda, mirar a la derecha y botones que se pueden mover, escalar y atenuar en *Ajustes › Táctil*.
 
@@ -25,7 +25,7 @@ En móvil: palanca a la izquierda, mirar a la derecha y botones que se pueden mo
 
 *Ajustes › VR › Modo VR*. Divide la pantalla en dos vistas de borde curvo, una por ojo, con la corrección de lente de los visores tipo Cardboard, y la cabeza dirige la mirada con el giroscopio. *Separación de ojos* va de 55 a 75 mm (63 de fábrica).
 Al entrar en la partida, mira al frente durante la cuenta atrás para calibrar. Para abrir el menú, mantén un dedo en la pantalla.
-Por ahora solo controla la mirada: para caminar hace falta un mando o teclado conectado al móvil. En navegador, los sensores solo funcionan con `https`.
+Si bajas el cuerpo unos 25 cm o más, el personaje se agacha, y se levanta cuando te levantas. Para caminar hace falta un mando o teclado conectado al móvil. En navegador, los sensores solo funcionan con `https`.
 
 ## Cómo está hecho (`proyecto/scripts`)
 

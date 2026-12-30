@@ -41,6 +41,20 @@ var _enlaza := false
 var _cuenta := 0.0
 var _dedo := -1
 var _pulsado := 0.0
+# agacharse con el cuerpo: aceleracion vertical -> velocidad -> altura, solo durante cada movimiento
+const BAJA := 0.24          # metros que hay que bajar (o subir) de una vez
+var _sube := NAN            # fuerza vertical medida, m/s2; en reposo vale el peso. NAN: sin acelerometro
+var _peso := 0.0
+var _peso_t := 0.0
+var _vy := 0.0
+var _y := 0.0
+var _alta := 0.0
+var _baja := 0.0
+var _parado := 0.0
+var _media := 0.0
+var _reloj := 0
+var _llano := 0.0           # tiempo con una medida constante, aunque no coincida con el peso
+var _por_cuerpo := false
 
 ## segunda pasada del cuadro: coloca los dos ojos cuando la cabeza ya esta en su sitio
 class Pasada extends Node:
@@ -55,7 +69,7 @@ func _ready() -> void:
 func pide(si: bool) -> void:
 	if not si: apaga(""); return
 	if estado != APAGADO: return
-	_hay = false; _t = 0.0; _q = Quaternion.IDENTITY; _qs = _q; _montura = _q; _sesgo = Vector3.ZERO; _calma = 0.0; _enlaza = true; mensaje = "Buscando los sensores…"; estado = PROBANDO
+	_hay = false; _t = 0.0; _q = Quaternion.IDENTITY; _qs = _q; _montura = _q; _sesgo = Vector3.ZERO; _calma = 0.0; _enlaza = true; _sube = NAN; _peso_t = 0.0; _olvida_altura(); mensaje = "Buscando los sensores…"; estado = PROBANDO
 	if _web and not fuente.is_valid(): JavaScriptBridge.eval("window.sensorVR && window.sensorVR.empieza()", true)
 	estado_cambiado.emit()
 
@@ -87,6 +101,7 @@ func _process(dt: float) -> void:
 	if not vista: return
 	# suavizado adaptable: quieto filtra el temblor, en movimiento no anade retraso
 	var a := _qs.angle_to(_q); _qs = _qs.slerp(_q, 1.0 - exp(-paso * lerpf(16.0, 75.0, smoothstep(0.002, 0.035, a)))).normalized()
+	var ya := Time.get_ticks_usec(); _altura(minf(dt if fuente.is_valid() else (ya - _reloj) * 0.000001, 0.3)); _reloj = ya # reloj real: el del motor se frena si faltan cuadros
 	if not get_tree().paused: _mueve_cabeza(paso)
 	if _dedo >= 0:
 		_pulsado += dt
@@ -101,6 +116,24 @@ func _mueve_cabeza(dt: float) -> void:
 	else: _desvio += angle_difference(_ultima, j.guinada) # giros del propio juego o del mando
 	_ultima = wrapf(e.y + _desvio, -PI, PI); j.guinada = _ultima; j.cabeceo = e.x; j.alabeo = e.z
 
+func _olvida_altura() -> void: _vy = 0.0; _y = 0.0; _alta = 0.0; _baja = 0.0; _parado = 0.0
+
+## El movil no sabe a que altura esta, pero si nota el tiron al bajar y al subir. Se integra dos veces y se pone a cero en cada
+## pausa, para que el error no se acumule. Mirar abajo no cuenta: gira la cabeza, pero apenas la baja.
+func _altura(dt: float) -> void:
+	if is_nan(_sube): return
+	if _peso_t < 1.0: # el primer segundo mide el peso (y el signo: iPhone lo da al reves)
+		_peso = _sube if _peso_t == 0.0 else lerpf(_peso, _sube, minf(dt * 5.0, 1.0)); _media = _sube; _peso_t += dt; _olvida_altura(); return
+	var a := (_sube - _peso) * signf(_peso); _peso = lerpf(_peso, _sube, minf(dt * 0.03, 1.0))
+	_parado = _parado + dt if absf(a) < 0.35 else 0.0
+	_llano = _llano + dt if absf(_sube - _media) < 0.25 else 0.0; _media = lerpf(_media, _sube, 1.0 - exp(-dt * 8.0))
+	if _llano > 0.55: _peso = lerpf(_peso, _media, minf(dt * 6.0, 1.0)); _olvida_altura(); return # nadie acelera igual tanto rato: es error del sensor
+	if _parado > 0.33 and absf(_vy) < 0.35 or _parado > 0.8: _peso = lerpf(_peso, _sube, minf(dt * 2.0, 1.0)); var q := _parado; _olvida_altura(); _parado = q; return
+	_vy = (_vy + a * dt) * exp(-dt * 0.08); _y += _vy * dt; _alta = maxf(_alta, _y); _baja = minf(_baja, _y)
+	var j := P.jugador; if not P.jugando() or _cuenta > 0.0: return
+	if not j.agacha_tactil and _alta - _y > BAJA and _vy < -0.2: j.agacha_tactil = true; _por_cuerpo = true; _baja = _y; _alta = _y
+	elif j.agacha_tactil and _y - _baja > BAJA and _vy > 0.2: j.agacha_tactil = false; _por_cuerpo = false; _alta = _y; _baja = _y
+
 ## lo que se mira ahora pasa a ser el frente nivelado
 func _fija_frente() -> void:
 	var y := Basis(_qs).get_euler(EULER_ORDER_YXZ).y; var inc := Quaternion(Vector3.UP, y).inverse() * _qs
@@ -110,11 +143,13 @@ func _fija_frente() -> void:
 func _lee(dt: float) -> bool:
 	if fuente.is_valid():
 		var d: Dictionary = fuente.call(); if d.has("q"): _q = d.q; return true
+		if d.has("sube"): _sube = -(_q * (d.sube as Vector3)).y
 		if d.has("giro"): return _integra(d.giro, d.abajo, dt)
 		return false
 	if _web: return _lee_web()
 	var g := Input.get_gravity(); if g.length() < 1.0: g = Input.get_accelerometer()
-	return _integra(Input.get_gyroscope(), g, dt)
+	var ok := _integra(Input.get_gyroscope(), g, dt); var ac := Input.get_accelerometer(); if ac != Vector3.ZERO: _sube = -(_q * ac).y
+	return ok
 
 ## integra el giroscopio y usa la gravedad para que arriba y abajo no deriven
 func _integra(w: Vector3, abajo: Vector3, dt: float) -> bool:
@@ -138,7 +173,8 @@ func _lee_web() -> bool:
 		return false
 	if s == "negado": apaga("El navegador no dio permiso para usar los sensores. El modo VR sigue desactivado."); return false
 	if s == "espera" and estado == PERMISO: estado = PROBANDO; _t = 0.0
-	var n := s.split_floats(","); if n.size() != 4: return false
+	var n := s.split_floats(","); if n.size() < 4: return false
+	if n.size() > 4: _sube = n[4]
 	var q := Quaternion(Basis.from_euler(Vector3(deg_to_rad(n[1]), deg_to_rad(n[0]), -deg_to_rad(n[2])), EULER_ORDER_YXZ)) # ejes del navegador
 	_q = (q * Quaternion(Vector3.RIGHT, -PI * 0.5) * Quaternion(Vector3.BACK, -deg_to_rad(n[3]))).normalized()
 	if not _hay: _hay = true; _qs = _q
@@ -157,7 +193,8 @@ func _muestra() -> void:
 func _oculta() -> void:
 	if not vista: return
 	vista = false; _dedo = -1; get_viewport().disable_3d = false; _panel.queue_free(); for s in _sv: s.queue_free()
-	_sv.clear(); _cam.clear(); _ojo.clear(); _tex.clear(); var j := P.jugador; j.alabeo = 0.0; j.cabeceo = clampf(j.cabeceo, -1.45, 1.45); j.cam.fov = Ajustes.v.fov
+	_sv.clear(); _cam.clear(); _ojo.clear(); _tex.clear(); var j := P.jugador; if _por_cuerpo: j.agacha_tactil = false; _por_cuerpo = false
+	j.alabeo = 0.0; j.cabeceo = clampf(j.cabeceo, -1.45, 1.45); j.cam.fov = Ajustes.v.fov
 	P.ui._aplica(); P._ajuste("escala")
 
 func _coloca_ojos() -> void:

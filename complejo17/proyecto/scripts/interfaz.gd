@@ -143,7 +143,10 @@ func abre_ajustes(atras: Callable) -> void:
 		1: for e in [["General", "vol_general"], ["Ambiente", "vol_ambiente"], ["Efectos", "vol_efectos"], ["Voces", "vol_voces"], ["Música", "vol_musica"]]: _des(g, e[0], e[1], 0, 1)
 		2:
 			_des(g, "Sensibilidad del ratón", "sens", 0.2, 3.0); _si(g, "Invertir eje vertical", "invertir"); _si(g, "Correr siempre", "correr_fijo"); _si(g, "Agacharse con una pulsación", "agachar_fijo")
-			for e in [["Moverse", "W A S D"], ["Interactuar", "E"], ["Linterna", "F"], ["Correr", "Mayús"], ["Agacharse", "Ctrl / C"], ["Inventario", "Tab / I"], ["Pausa", "Esc / P"]]: var r := HBoxContainer.new(); var a := _l(e[0], fx, 18, TENUE); a.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(a); r.add_child(_l(e[1], fm, 17)); g.add_child(r)
+			for e in [["", "Teclado", "Mando"], ["Moverse", "W A S D", "Palanca izq."], ["Interactuar", "E", "LT"], ["Usar linterna", "F", "RT"], ["Correr", "Mayús", "Clic palanca izq."], ["Agacharse", "Ctrl / C", "B"], ["Bolsa", "Tab / I", "LB"], ["Menú", "Esc / P", "Start"]]:
+				var r := HBoxContainer.new(); var c1 := TENUE if e[0] != "" else AMAR
+				for k in 3: var a := _l(e[k], fx if k == 0 else fm, 18 if k == 0 else 17, c1 if k == 0 or e[0] == "" else CREMA); a.size_flags_horizontal = Control.SIZE_EXPAND_FILL; a.size_flags_stretch_ratio = 1.0; a.custom_minimum_size.x = 10; a.clip_text = true; r.add_child(a)
+				g.add_child(r)
 		3: _op(g, "Controles en pantalla", "tactil", {"auto": "Automático", "si": "Siempre", "no": "Nunca"}); _des(g, "Sensibilidad de la mirada", "sens_tactil", 0.3, 3.0); _des(g, "Tamaño de los botones", "tam_botones", 0.7, 1.6); _des(g, "Opacidad", "op_botones", 0.15, 1.0); _bot(g, "Colocar los botones", func(): _editor(atras)); _bot(g, "Restaurar posiciones", func(): Ajustes.pon("pos_botones", {}); aviso("Posiciones restauradas."))
 	if _pest == 4: _pestana_vr(g)
 	if _pest == 1: _si(g, "Subtítulos", "subtitulos"); _des(g, "Tamaño de los subtítulos", "tam_sub", 0.8, 1.8)
@@ -155,7 +158,7 @@ func _pestana_vr(g: Control) -> void:
 	_fila(g, "Modo VR", h); _des(g, "Separación de ojos", "vr_ipd", 55, 75, 1, " mm"); var ca := _bot(g, "Calibrar la orientación", func(): P.vr.calibra(); P.vr.mensaje = "Al volver al juego, mira al frente durante cinco segundos."; P.vr.estado_cambiado.emit())
 	if OS.has_feature("web") and Ajustes.movil: _bot(g, "Pantalla completa", func(): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN))
 	var l := _l("", fx, 18, AMAR); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; g.add_child(l)
-	var a := _l("Para visores en los que se mete el móvil. Al mover la cabeza cambia hacia dónde miras; no hace caminar. Para volver a este menú, mantén un dedo en la pantalla.", fx, 17, TENUE); a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; g.add_child(a)
+	var a := _l("Para visores en los que se mete el móvil. Al mover la cabeza cambia hacia dónde miras; si bajas el cuerpo, el personaje se agacha. Para caminar hace falta un mando. Para volver a este menú, mantén un dedo en la pantalla.", fx, 17, TENUE); a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; g.add_child(a)
 	var f := func(): l.text = P.vr.mensaje; ca.disabled = P.vr.estado != ModoVR.ENCENDIDO; bs[0].set_pressed_no_signal(P.vr.estado == ModoVR.APAGADO); bs[1].set_pressed_no_signal(P.vr.estado != ModoVR.APAGADO)
 	f.call(); P.vr.estado_cambiado.connect(f); l.tree_exiting.connect(func(): P.vr.estado_cambiado.disconnect(f))
 
@@ -204,6 +207,13 @@ func abre_teclado(o: Interactivo) -> void:
 			else: Sonido.en("error", o.global_position, -6); cod[0] = ""; get_tree().create_timer(0.45).timeout.connect(func(): if is_instance_valid(dsp): pinta.call())
 	for k in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0"]: var b := _b(k, pulsa.bind(k), 74); b.alignment = HORIZONTAL_ALIGNMENT_CENTER; b.custom_minimum_size = Vector2(80, 62); g.add_child(b)
 	c.set_meta("pulsa", pulsa); v.add_child(_b("Dejar", func(): P.cierra_menu())); _abre("teclado", c); P.menu_abierto()
+
+## con mando y sin nada elegido (menus abiertos en el movil), el primer boton elige el primer elemento
+func _input(e: InputEvent) -> void:
+	if menu == null or not (e is InputEventJoypadButton and e.pressed or e is InputEventJoypadMotion and e.axis < 2 and absf(e.axis_value) > 0.6): return
+	if e is InputEventJoypadButton and not e.button_index in [JOY_BUTTON_A, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]: return
+	var f := get_viewport().gui_get_focus_owner(); if f and menu.is_ancestor_of(f): return
+	f = menu.find_next_valid_focus(); if f and menu.is_ancestor_of(f): f.grab_focus(); get_viewport().set_input_as_handled()
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if nombre == "teclado" and e.pressed and not e.echo:

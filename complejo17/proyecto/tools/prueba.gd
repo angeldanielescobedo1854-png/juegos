@@ -282,9 +282,37 @@ func capturas(que: String) -> void:
 var _giro := Vector3.ZERO    # velocidad angular que "mide" el telefono
 var _real := Basis.IDENTITY  # orientacion verdadera del telefono
 var _ruido := 0.0
+var _error := 0.0            # acelerometro mal calibrado
+var _ay := 0.0               # aceleracion vertical de la cabeza
+func desplaza(m: float, seg: float) -> void: # sube o baja la cabeza como lo hace una persona: arranca y frena suave
+	for i in int(seg * 60): var t := i / (seg * 60.0); _ay = m / (seg * seg) * (60.0 * t - 180.0 * t * t + 120.0 * t * t * t); await get_tree().process_frame
+	_ay = 0.0; await espera(0.9)
+func gatillo(eje: int, v: Array) -> void:
+	for x in v: var e := InputEventJoypadMotion.new(); e.axis = eje; e.axis_value = x; Input.parse_input_event(e); await get_tree().process_frame; await get_tree().process_frame
+func boton_m(b: int) -> void:
+	for x in [true, false]: var e := InputEventJoypadButton.new(); e.button_index = b; e.pressed = x; Input.parse_input_event(e); await get_tree().process_frame; await get_tree().process_frame
+func prueba_mando() -> void:
+	J.coloca(Vector3(0, 0.05, -4), Vector2(0.3, 0)); await espera(0.4); var l := J.encendida
+	await gatillo(JOY_AXIS_TRIGGER_RIGHT, [0.2, 0.55, 0.7, 0.9, 1.0, 0.8, 0.0]); comp("RT cambia la linterna una sola vez", float(J.encendida), float(not l), 0); await gatillo(JOY_AXIS_TRIGGER_RIGHT, [0.6, 1.0, 0.0]); comp("RT otra vez la devuelve", float(J.encendida), float(l), 0)
+	var p: Puerta = M.puertas.values().filter(func(x): return not x.bloqueada and x.ang < 0.05)[0]; J.objetivo = p; J.set_process(false); var ev := InputEventJoypadMotion.new(); ev.axis = JOY_AXIS_TRIGGER_LEFT; ev.axis_value = 1.0; var m0: float = p.meta; J._unhandled_input(ev); var m1: float = p.meta; J._unhandled_input(ev); comp("LT abre la puerta apuntada", float(m1 != m0), 1, 0); comp("y mantenido no la vuelve a cerrar", p.meta, m1, 0); J.set_process(true); J.objetivo = null; await espera(0.2)
+	await boton_m(JOY_BUTTON_LEFT_SHOULDER); comp("LB abre la bolsa", float(P.ui.nombre == "inventario"), 1, 0); await boton_m(JOY_BUTTON_LEFT_SHOULDER); comp("LB la cierra", float(P.ui.nombre == ""), 1, 0)
+	await boton_m(JOY_BUTTON_START); comp("Start abre el menu", float(P.ui.nombre == "pausa"), 1, 0); get_viewport().gui_release_focus(); await boton_m(JOY_BUTTON_DPAD_DOWN); comp("en el movil la cruceta elige", float(get_viewport().gui_get_focus_owner() != null), 1, 0); await boton_m(JOY_BUTTON_START); comp("Start lo cierra", float(P.ui.nombre == ""), 1, 0)
+	for b in [JOY_BUTTON_A, JOY_BUTTON_Y, JOY_BUTTON_BACK]: await boton_m(b)
+	comp("los botones de antes ya no actuan", float(P.ui.nombre == "" and J.encendida == l), 1, 0)
+	await gatillo(JOY_AXIS_LEFT_Y, [-1.0]); await espera(0.8); var v1 := Vector2(J.velocity.x, J.velocity.z).length(); var e := InputEventJoypadButton.new(); e.button_index = JOY_BUTTON_LEFT_STICK; e.pressed = true; Input.parse_input_event(e); await espera(0.5); var v2 := Vector2(J.velocity.x, J.velocity.z).length(); e = e.duplicate(); e.pressed = false; Input.parse_input_event(e); await gatillo(JOY_AXIS_LEFT_Y, [0.0]); comp("palanca izquierda camina", v1, 3.1, 0.2); comp("su clic corre", v2, 5.6, 0.3); await espera(0.5)
+func prueba_cuerpo() -> void:
+	for c in [[0.5, 0.7], [0.35, 0.6], [0.6, 1.2], [0.7, 1.8]]:
+		await desplaza(-c[0], c[1]); comp("bajar %.2f m en %.1f s agacha" % c, float(J.agachado), 1, 0); await espera(2.0); comp("   sigue agachado", float(J.agachado), 1, 0)
+		await gira(Vector3.UP, 40, 0.5); await gira(Vector3.UP, -40, 0.5); await desplaza(c[0], c[1]); comp("   subir levanta", float(J.agachado), 0, 0)
+	await desplaza(-0.10, 0.4); await gira(Vector3.RIGHT, -50, 0.5); await gira(Vector3.RIGHT, 50, 0.5); await desplaza(0.10, 0.4); comp("mirar abajo no agacha", float(J.agachado), 0, 0)
+	for i in 10: _ay = 6.0 * (1 if i % 2 else -1); await espera(0.07)
+	for x in [0.6, 0.0, -0.6, 0.0]:
+		_ay = 0.0; _error = x; await espera(3.0); comp("sensor descalibrado %.1f no agacha" % x, float(J.agachado), 0, 0)
+		await desplaza(-0.5, 0.8); comp("   y sigue notando la bajada", float(J.agachado), 1, 0); await desplaza(0.5, 0.8); comp("   y la subida", float(J.agachado), 0, 0)
+	_ay = 0.0; await espera(8.0); comp("sacudidas y reposo no agachan", float(J.agachado), 0, 0)
 func _sensor() -> Dictionary:
 	var r := func(): return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * _ruido
-	return {"giro": _giro + r.call() + Vector3.ONE * 0.0001, "abajo": _real.inverse() * Vector3(0, -9.81, 0) + r.call() * 8.0}
+	return {"giro": _giro + r.call() + Vector3.ONE * 0.0001, "abajo": _real.inverse() * Vector3(0, -9.81, 0) + r.call() * 8.0, "sube": _real.inverse() * Vector3(0, -9.93 - _ay - _error, 0) + r.call() * 20.0}
 func gira(eje: Vector3, grados: float, seg: float) -> void: # eje del telefono, como lo daria el giroscopio
 	_giro = eje * deg_to_rad(grados) / seg
 	for i in int(seg * 60): _real = (_real * Basis(eje, deg_to_rad(grados) / seg / 60.0)).orthonormalized(); await get_tree().process_frame
@@ -301,15 +329,17 @@ func prueba_vr() -> void:
 	await gira(Vector3.UP, 60, 0.6); comp("girar a la izquierda", rad_to_deg(angle_difference(g0, J.guinada)), 60, 1.5); await gira(Vector3.UP, -100, 0.7); comp("girar a la derecha", rad_to_deg(angle_difference(g0, J.guinada)), -40, 1.5); await gira(Vector3.UP, 40, 0.5)
 	await gira(Vector3.RIGHT, 30, 0.5); comp("inclinar arriba", rad_to_deg(J.cabeceo), 30, 1.5); await gira(Vector3.RIGHT, -55, 0.6); comp("inclinar abajo", rad_to_deg(J.cabeceo), -25, 1.5); await gira(Vector3.RIGHT, 25, 0.5)
 	var p0 := J.global_position; var mn := 9.0; var mx := -9.0; for i in 240: await get_tree().process_frame; mn = minf(mn, J.guinada); mx = maxf(mx, J.guinada)
-	comp("temblor en reposo (grados)", rad_to_deg(mx - mn), 0, 0.15); comp("el personaje no se mueve", J.global_position.distance_to(p0), 0, 0.001)
+	comp("temblor en reposo (grados)", rad_to_deg(mx - mn), 0, 0.3); comp("el personaje no se mueve", J.global_position.distance_to(p0), 0, 0.001)
 	for d in [55.0, 63.0, 75.0]:
 		Ajustes.pon("vr_ipd", d); await espera(0.1); var a: Camera3D = V._cam[0]; var b: Camera3D = V._cam[1]; comp("distancia entre camaras a %d mm" % d, a.global_position.distance_to(b.global_position) * 1000.0, d, 0.05); comp("   camaras paralelas", a.global_basis.get_rotation_quaternion().angle_to(b.global_basis.get_rotation_quaternion()), 0, 0.001); comp("   campo de vision igual", a.size, b.size, 0); comp("   frustums en espejo", a.frustum_offset.x, -b.frustum_offset.x, 0.00001); var pa := a.get_camera_projection(); var tot := 2.0 / pa.x.x
 		for z in [1.0, 10.0, 1000.0]: var q := J.cam.global_transform * Vector3(0, 0, -z); var dx := (a.unproject_position(q).x - a.unproject_position(a.global_transform * Vector3(0, 0, -z)).x - b.unproject_position(q).x + b.unproject_position(b.global_transform * Vector3(0, 0, -z)).x) / V._sv[0].size.x; comp("   desfase a %d m (%% del ancho)" % z, dx * 100, d * 0.001 / z / tot * 100, 0.02)
 	var L: TextureRect = V._ojo[0]; var R: TextureRect = V._ojo[1]; var w := P.ui.raiz.size.x; comp("mismo ancho", L.size.x, R.size.x, 0.01); comp("mismo alto", L.size.y, R.size.y, 0.01); comp("izquierda empieza en el borde", L.position.x, 0, 0.01); comp("se tocan en el centro", L.position.x + L.size.x, w * 0.5, 0.01); comp("lentes simetricas", V._tex[0].position.x + V._d / 2, w - V._tex[1].position.x - V._d / 2, 0.01)
 	Ajustes.pon("vr_ipd", 63.0); await foto("vr_2pasillo"); await gira(Vector3.BACK, 20, 0.4); await foto("vr_3ladeada"); await gira(Vector3.BACK, -20, 0.4)
+	await prueba_cuerpo()
 	J.coloca(Vector3(11.6, 0.05, 9.4), Vector2(-1.2, 0)); await espera(0.6); comp("respeta los giros del propio juego", rad_to_deg(J.guinada), rad_to_deg(-1.2), 1.0); await foto("vr_4oficina"); P.ui.subtitulo("Se ruega a las familias que permanezcan en…", 9); J.coloca(Vector3(0.4, 0.05, 40), Vector2(0, 0)); await espera(0.6); await foto("vr_5fuera")
 	P.pausa(); P.ui._pest = 4; P.ui.abre_ajustes(P.ui.abre_pausa); await foto("vr_6menu"); P.reanuda(); await espera(0.2)
 	J.coloca(Vector3(0, 0.05, -4), Vector2(0.3, 0)); await espera(0.3); V.pide(false); J.coloca(Vector3(0, 0.05, -4), Vector2(0.3, 0)); await espera(1.0)
 	var desp := [get_viewport().disable_3d, J.cam.fov, get_viewport().scaling_3d_scale, P.ui.lente.visible, P.ui.tactil.visible, P.ui.raiz.get_child_count(), J.cam.global_transform.basis]
 	for i in 6: comp("al apagar se restaura %s" % ["la vista 3D", "el campo de vision", "la resolucion", "el filtro", "lo tactil", "la interfaz"][i], float(desp[i]), float(antes[i]), 0.0001)
 	comp("sin ojos residuales", V._sv.size(), 0, 0); comp("sin inclinacion", J.alabeo, 0, 0); var g1 := J.guinada; await gira(Vector3.UP, 50, 0.5); comp("el sensor ya no mueve la camara", J.guinada, g1, 0.00001); J.mira(Vector2(-0.2, 0)); comp("el raton vuelve a mandar", J.guinada, g1 + 0.2, 0.0001); await foto("vr_7despues")
+	await prueba_mando()

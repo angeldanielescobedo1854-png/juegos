@@ -22,22 +22,24 @@ $GODOT_HEAD_INCLUDE
 <script>
 // orientacion del telefono para el modo VR; no escucha nada hasta que se activa
 window.sensorVR = (() => {
-  let dato = '', estado = '', boton = null;
-  const oye = e => { if (e.alpha === null || e.beta === null || e.gamma === null) return; dato = [e.alpha, e.beta, e.gamma, (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0].join(','); };
-  const abre = () => { estado = 'espera'; window.addEventListener('deviceorientation', oye); };
+  let dato = '', estado = '', boton = null, suma = 0, veces = 0, sube = null;
+  // fuerza vertical, para notar cuando se baja el cuerpo
+  const nota = e => { const f = e.accelerationIncludingGravity; if (!dato || !f || f.x === null) return; const [, b, g] = dato.map(x => x * Math.PI / 180); suma += -f.x * Math.cos(b) * Math.sin(g) + f.y * Math.sin(b) + f.z * Math.cos(b) * Math.cos(g); veces++; };
+  const oye = e => { if (e.alpha === null || e.beta === null || e.gamma === null) return; dato = [e.alpha, e.beta, e.gamma, (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0]; };
+  const abre = () => { estado = 'espera'; window.addEventListener('deviceorientation', oye); window.addEventListener('devicemotion', nota); };
   const quita = () => { if (boton) boton.remove(); boton = null; };
   return {
     empieza() {
-      dato = ''; quita(); const D = window.DeviceOrientationEvent;
+      dato = ''; sube = null; suma = veces = 0; quita(); const D = window.DeviceOrientationEvent, M = window.DeviceMotionEvent;
       if (!D) { estado = ''; return; }
       if (typeof D.requestPermission !== 'function') return abre();
       estado = 'permiso'; boton = document.createElement('button'); boton.textContent = 'Permitir sensores';
       boton.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9;padding:18px 28px;font:700 20px Arial;background:#101815;color:#dbcfae;border:2px solid #cca13d';
-      boton.onclick = () => D.requestPermission().then(r => { quita(); if (r === 'granted') abre(); else estado = 'negado'; }, () => { quita(); estado = 'negado'; });
+      boton.onclick = () => Promise.all([D.requestPermission(), M && M.requestPermission ? M.requestPermission().catch(() => '') : '']).then(([r]) => { quita(); if (r === 'granted') abre(); else estado = 'negado'; }, () => { quita(); estado = 'negado'; });
       document.body.appendChild(boton);
     },
-    para() { window.removeEventListener('deviceorientation', oye); quita(); dato = ''; estado = ''; },
-    lee() { return dato || estado; }
+    para() { window.removeEventListener('deviceorientation', oye); window.removeEventListener('devicemotion', nota); quita(); dato = ''; estado = ''; },
+    lee() { if (veces) { sube = suma / veces; suma = veces = 0; } return dato ? dato.concat(sube === null ? [] : [sube]).join(',') : estado; }
   };
 })();
 const cfg = $GODOT_CONFIG, hilos = $GODOT_THREADS_ENABLED, caja = document.getElementById('carga'), txt = document.getElementById('texto'), ba = document.querySelector('#barra i');
