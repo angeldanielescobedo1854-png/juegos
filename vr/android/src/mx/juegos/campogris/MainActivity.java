@@ -16,7 +16,8 @@ import android.webkit.WebView;
 public class MainActivity extends Activity implements SensorEventListener {
     private WebView web;
     private SensorManager sensors;
-    private Sensor rotation, accel;
+    private Sensor rotation, accel, gyro, magnet;
+    private final float[] gravity = new float[3], north = new float[3];   // respaldo sin giroscopio
     private final float[] m = new float[9];
     private boolean hasRotation;
     private int angle = 90;
@@ -37,6 +38,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         rotation = sensors.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
         if (rotation == null) rotation = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         accel = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        gyro = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        if (rotation == null) magnet = sensors.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
 
         web = new WebView(this);
         web.setBackgroundColor(0xFF000000);
@@ -47,7 +50,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     private class Bridge {
-        /** Orientación actual y las muestras de aceleración desde la última lectura. */
+        /** Orientación actual y las muestras de aceleración y giroscopio desde la última lectura. */
         @JavascriptInterface public String read() {
             synchronized (m) {
                 StringBuilder s = new StringBuilder();
@@ -65,17 +68,35 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     @Override public void onSensorChanged(SensorEvent e) {
         synchronized (m) {
-            if (e.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
+            int type = e.sensor.getType();
+            if (type == Sensor.TYPE_ACCELEROMETER) {
+                if (magnet != null) lowPass(gravity, e.values);
                 if (!hasRotation) return;
-                if (sampleCount++ > 200) { samples = new StringBuilder(); sampleCount = 0; }
                 float up = m[6] * e.values[0] + m[7] * e.values[1] + m[8] * e.values[2];
-                samples.append('\n').append(e.timestamp / 1e6).append(' ').append(up);
+                sample(e.timestamp).append(up);
+            } else if (type == Sensor.TYPE_GYROSCOPE) {
+                if (!hasRotation) return;
+                sample(e.timestamp).append(e.values[0]).append(' ').append(e.values[1]).append(' ').append(e.values[2]);
             } else {
-                SensorManager.getRotationMatrixFromVector(m, e.values);
+                if (type == Sensor.TYPE_MAGNETIC_FIELD) {
+                    lowPass(north, e.values);
+                    if (!SensorManager.getRotationMatrix(m, null, gravity, north)) return;
+                } else {
+                    SensorManager.getRotationMatrixFromVector(m, e.values);
+                }
                 angle = getWindowManager().getDefaultDisplay().getRotation() * 90;
                 hasRotation = true;
             }
         }
+    }
+
+    private StringBuilder sample(long nanos) {
+        if (sampleCount++ > 400) { samples = new StringBuilder(); sampleCount = 1; }
+        return samples.append('\n').append(nanos / 1e6).append(' ');
+    }
+
+    private static void lowPass(float[] out, float[] in) {
+        for (int i = 0; i < 3; i++) out[i] += (in[i] - out[i]) * 0.12f;
     }
 
     @Override public void onAccuracyChanged(Sensor s, int accuracy) {}
@@ -86,6 +107,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         // 10 ms: por debajo del límite que exige permiso especial
         if (rotation != null) sensors.registerListener(this, rotation, 10000);
         if (accel != null) sensors.registerListener(this, accel, 10000);
+        if (gyro != null) sensors.registerListener(this, gyro, 10000);
+        if (magnet != null) sensors.registerListener(this, magnet, 10000);
         immersive();
     }
 

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Campo gris VR</title>
-<meta name="claude:search" content="Campo 3D en tonos grises para visor de realidad virtual tipo Cardboard, con una imagen curva por cada ojo. La cámara gira con la cabeza y sube o baja cuando el celular se mueve arriba o abajo. Se toca la pantalla para recentrar.">
+<meta name="claude:search" content="Campo 3D en tonos grises para visor de realidad virtual tipo Cardboard, con una imagen curva por cada ojo. La cámara gira con la cabeza y sube o baja cuando el celular se mueve arriba o abajo. Un menú dentro del visor, que se elige con la mirada, recalibra la posición neutral.">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,7 +19,7 @@ button:focus-visible{outline:3px solid #999;outline-offset:3px}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="start"><h1>Campo gris VR</h1>
-<p>Entra, pon el celular en los lentes y quédate quieto un segundo. Toca la pantalla para recentrar.</p>
+<p>Entra, pon el celular en los lentes y mira al frente. Baja la vista para abrir el menú y recalibrar.</p>
 <button id="go">Entrar</button></div>
 <div id="msg" role="status" hidden></div>
 <script>
@@ -63,45 +63,99 @@ function makeHeightTracker(){
 const tracker=makeHeightTracker();
 
 /* ---------- Orientación de la cabeza ---------- */
-const head={r:[1,0,0],f:[0,0,-1],yaw0:0,has:false,recenter:true,up:[0,0,1]};
+// La mirada se separa en dos ejes independientes: giro (yaw) e inclinación (pitch).
+// El ladeo (roll) no se usa nunca, así el horizonte queda siempre nivelado.
+const PITCH_MAX=89*Math.PI/180;
+const SMOOTH=[['Bajo',4,14],['Medio',1.8,9],['Alto',.8,5]];     // nombre, corte en reposo (Hz), corte extra por rad/s
+const look={yaw:0,pitch:0,yaw0:0,pitch0:0,smooth:1,up:[0,0,1]};
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+
+/* Filtro complementario del pitch: el giroscopio da la respuesta inmediata y la
+   orientación absoluta (gravedad) corrige su deriva. */
+function makePitchFusion(){
+  let p=0,has=false,gyroT=-1e9,absT=0;
+  return {
+    get p(){return p}, hasGyro:t=>t-gyroT<300,
+    gyro(rate,t){ const dt=clamp((t-gyroT)/1000,0,.05); gyroT=t; if(has)p+=rate*dt },
+    absolute(a,t){
+      const dt=clamp((t-absT)/1000,0,.1); absT=t;
+      if(!has||t-gyroT>300||Math.abs(a-p)>.35){p=a;has=true;return}
+      p+=(a-p)*(1-Math.exp(-dt*12));
+    }
+  };
+}
+/* Suavizado adaptable (One Euro): firme en reposo contra vibraciones, casi sin retraso al moverse. */
+function makeSmoother(){
+  let x=0,raw=0,sp=0,has=false;
+  const k=(fc,dt)=>1-Math.exp(-2*Math.PI*fc*dt);
+  return (v,dt,min,beta)=>{
+    if(!has){has=true;x=raw=v;return x}
+    if(dt<=0)return x;
+    const d=wrap(v-raw); raw=v; sp+=(d/dt-sp)*k(3,dt);
+    return x=wrap(x+wrap(v-x)*k(min+beta*Math.abs(sp),dt));
+  };
+}
+const fusion=makePitchFusion(),smoothYaw=makeSmoother(),smoothPitch=makeSmoother();
 let rotated=false, gotOrient=false, gotMotion=false;
-const norm=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)};
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 function screenAngle(){
   const s=screen.orientation&&screen.orientation.angle, a=s??window.orientation??0;
   return (a+(rotated?90:0))*Math.PI/180;
 }
-let target=null;
+let target=null;      // {yaw} medido, en radianes; el pitch vive en fusion
 addEventListener('deviceorientation',e=>{
   if(e.beta==null||e.gamma==null)return;
   gotOrient=true;
   const D=Math.PI/180,a=(e.alpha||0)*D,b=e.beta*D,c=e.gamma*D;
   const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(c),sg=Math.sin(c);
   const M=[[ca*cg-sa*sb*sg,-sa*cb,ca*sg+sa*sb*cg],[sa*cg+ca*sb*sg,ca*cb,sa*sg-ca*sb*cg],[-cb*sg,sb,cb*cg]];
-  aim(M,screenAngle());
+  aim(M,screenAngle(),performance.now());
 });
 // M: matriz celular -> mundo (Z hacia arriba); th: giro de la pantalla
-function aim(M,th){
-  head.up=M[2];
+function aim(M,th,t){
+  look.up=M[2];
   const world=d=>{const x=dot(M[0],d),y=dot(M[1],d),z=dot(M[2],d);return [x,z,-y]};
-  target={r:world([Math.cos(th),-Math.sin(th),0]),f:world([0,0,-1])};
+  const f=world([0,0,-1]), r=world([Math.cos(th),-Math.sin(th),0]);
+  // Rumbo: el de la mirada; casi en vertical se apoya en el eje derecho, que ahí sí es estable
+  let hx=f[0],hz=f[2]; const l=Math.hypot(hx,hz),rx=r[2],rz=-r[0],rl=Math.hypot(rx,rz);
+  let w=clamp((l-.2)/.3,0,1);
+  if(rl>.5){ if(hx*rx+hz*rz<0&&l<.5)w=0; hx=hx/(l||1)*w+rx/rl*(1-w); hz=hz/(l||1)*w+rz/rl*(1-w) }
+  const hl=Math.hypot(hx,hz)||1; hx/=hl;hz/=hl;
+  target={yaw:Math.atan2(-hx,-hz)};
+  fusion.absolute(clamp(Math.atan2(f[1],f[0]*hx+f[2]*hz),-PITCH_MAX,PITCH_MAX),t);
+  aim.M=M;
+}
+// w: velocidad de giro en los ejes del celular (rad/s). Solo cuenta la parte sobre el eje horizontal derecho.
+function gyro(w,t){
+  if(!target||!aim.M)return; const M=aim.M,c=Math.cos(target.yaw),s=Math.sin(target.yaw);
+  fusion.gyro(c*dot(M[0],w)+s*dot(M[1],w),t);
 }
 addEventListener('devicemotion',e=>{
-  const a=e.accelerationIncludingGravity;
+  const a=e.accelerationIncludingGravity,q=e.rotationRate,D=Math.PI/180;
+  if(q&&q.alpha!=null)gyro([q.alpha*D,q.beta*D,q.gamma*D],performance.now());
   if(!a||a.x==null||!gotOrient)return;
   gotMotion=true;
-  tracker.push(dot(head.up,[a.x,a.y,a.z]),e.timeStamp||performance.now());
+  tracker.push(dot(look.up,[a.x,a.y,a.z]),e.timeStamp||performance.now());
 });
 // App Android: lee los sensores directo del sistema. Primera línea: giro de pantalla y matriz;
-// las demás: tiempo en ms y aceleración vertical.
+// las demás: tiempo en ms y aceleración vertical, o tiempo y los tres ejes del giroscopio.
 const APP=window.VRSensors;
 function readApp(){
   const L=APP.read().split('\n'),m=L[0].split(' ').map(Number);
-  if(m.length===10){gotOrient=true;aim([m.slice(1,4),m.slice(4,7),m.slice(7,10)],(m[0]+(rotated?90:0))*Math.PI/180)}
-  for(let i=1;i<L.length;i++)if(L[i]){const [t,up]=L[i].split(' ').map(Number);gotMotion=true;tracker.push(up,t)}
+  for(let i=1;i<L.length;i++)if(L[i]){
+    const q=L[i].split(' ').map(Number);
+    if(q.length===4)gyro([q[1],q[2],q[3]],q[0]); else {gotMotion=true;tracker.push(q[1],q[0])}
+    readApp.t=q[0];
+  }
+  if(m.length===10){gotOrient=true;aim([m.slice(1,4),m.slice(4,7),m.slice(7,10)],(m[0]+(rotated?90:0))*Math.PI/180,readApp.t||0)}
 }
-function recenter(){ head.recenter=true; tracker.reset(); manual.y=0; manual.yaw=0; manual.pitch=0 }
+// Fija la posición neutral: la dirección actual pasa a ser "al frente".
+// Sin pitch (al entrar) se usa el horizonte real que marca la gravedad.
+function recenter(pitch=true){
+  tracker.reset(); manual.y=manual.yaw=manual.pitch=0;
+  look.yaw0=target?look.yaw:0; look.pitch0=pitch&&target?clamp(look.pitch,-1.05,1.05):0;
+}
 
 /* Sin sensores (computadora): arrastrar para mirar, flechas para subir y bajar */
 const manual={yaw:0,pitch:0,y:0,keys:{}};
@@ -115,7 +169,7 @@ addEventListener('pointermove',e=>{
   drag=[e.clientX,e.clientY,drag[2]+Math.abs(dx)+Math.abs(dy)];
   if(!gotOrient){manual.yaw+=dx*.004;manual.pitch=clamp(manual.pitch+dy*.004,-1.4,1.4)}
 });
-addEventListener('pointerup',()=>{if(drag&&drag[2]<12)recenter();drag=null});
+addEventListener('pointerup',()=>{if(drag&&drag[2]<12&&!ui.count&&!uiSelect())recenter();drag=null});
 addEventListener('pointercancel',()=>drag=null);
 
 /* ---------- WebGL ---------- */
@@ -172,7 +226,7 @@ void main(){vec2 r=(q*vec2(1000.,900.)-ctr)/450.;float r2=dot(r,r);
   vao=gl.createVertexArray();gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(all),gl.STATIC_DRAW);
   [[3,0],[3,12],[1,24]].forEach(([n,o],i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,28,o)});
-  empty=gl.createVertexArray();eyes=[];size();
+  empty=gl.createVertexArray();eyes=[];uiInit();size();
 }
 let view={x:0,y:0,w:0,h:0},bw=0,bh=0;
 function size(){
@@ -202,18 +256,16 @@ function frame(t){
   requestAnimationFrame(frame); if(gl.isContextLost())return;
   const dt=Math.min(.1,(t-prev)/1000);prev=t;
   if(APP)readApp();
-  // Dirección de la mirada
+  // Dirección de la mirada: yaw y pitch por separado, sin roll
+  let yaw=manual.yaw,pitch=manual.pitch;
   if(target){
-    const k=head.has?1-Math.exp(-dt*45):1;head.has=true;
-    head.f=norm(head.f.map((x,i)=>x+(target.f[i]-x)*k));
-    let r=head.r.map((x,i)=>x+(target.r[i]-x)*k);const q=dot(r,head.f);head.r=norm(r.map((x,i)=>x-head.f[i]*q));
-  }else{
-    const cy=Math.cos(manual.yaw),sy=Math.sin(manual.yaw),cp=Math.cos(manual.pitch),sp=Math.sin(manual.pitch);
-    head.f=[-sy*cp,sp,-cy*cp];head.r=[cy,0,-sy];head.yaw0=0;
+    const [,min,beta]=SMOOTH[look.smooth];
+    look.yaw=smoothYaw(target.yaw,dt,min,beta); look.pitch=smoothPitch(fusion.p,dt,min,beta);
+    yaw=wrap(look.yaw-look.yaw0); pitch=clamp(look.pitch-look.pitch0,-PITCH_MAX,PITCH_MAX);
   }
-  if(head.recenter){ head.recenter=false; if(target)head.yaw0=Math.atan2(-head.r[2],head.r[0]) }
-  const c0=Math.cos(-head.yaw0),s0=Math.sin(-head.yaw0),turn=a=>[c0*a[0]+s0*a[2],a[1],-s0*a[0]+c0*a[2]];
-  const F=turn(head.f),R=turn(head.r),U=cross(R,F);
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const F=[-sy*cp,sp,-cy*cp],R=[cy,0,-sy],U=cross(R,F);
+  uiUpdate(yaw,pitch,F,R,U,dt);
   // Altura de la cámara
   const K=manual.keys;manual.y=clamp(manual.y+((K.ArrowUp||K.w?1:0)-(K.ArrowDown||K.s?1:0))*dt*1.2,H_MIN,H_MAX);
   camY+=(EYE_HEIGHT+clamp(tracker.h+manual.y,H_MIN,H_MAX)-camY)*(1-Math.exp(-dt*22));
@@ -234,6 +286,7 @@ function frame(t){
     gl.useProgram(scene.p);gl.uniformMatrix4fv(scene.u.vp,false,m);gl.uniform3fv(scene.u.eye,E);gl.bindVertexArray(vao);
     gl.depthMask(false);gl.drawArrays(gl.TRIANGLES,0,flat);gl.depthMask(true);   // suelo y sombras primero, sin parpadeo
     gl.drawArrays(gl.TRIANGLES,flat,count-flat);
+    uiDraw(m);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER,e.ms);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,e.fb);
     gl.blitFramebuffer(0,0,bw,bh,0,0,bw,bh,gl.COLOR_BUFFER_BIT,gl.NEAREST);
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER,[gl.COLOR_ATTACHMENT0,gl.DEPTH_ATTACHMENT]);
@@ -248,14 +301,101 @@ function frame(t){
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   }
 }
+/* ---------- Menú dentro del visor: se elige mirando un botón ---------- */
+const DWELL=1.2, ITEMS=[
+  {label:()=>'Recalibrar vista',run(){ui.open=false;ui.count=3.99}},
+  {label:()=>'Suavizado: '+SMOOTH[look.smooth][0],run(){look.smooth=(look.smooth+1)%SMOOTH.length;ui.dirty=true}},
+  {label:()=>'Cerrar',run(){ui.open=false}}];
+const ui={on:false,open:false,yaw:0,pyaw:0,hover:null,dwell:0,armed:true,count:0,shown:'',dirty:true,quads:[],aim:false};
+let uiP,tex={};
+function uiInit(){
+  uiP=program(`uniform mat4 vp;uniform vec3 C,X,Y;out vec2 q;void main(){vec2 a=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;q=a;gl_Position=vp*vec4(C+X*a.x+Y*a.y,1.);}`,
+`in vec2 q;uniform sampler2D tx;uniform float ring;out vec4 o;void main(){
+ if(ring<0.){o=texture(tx,vec2(q.x*.5+.5,.5-q.y*.5));return;}
+ float r=length(q),w=fwidth(r),a=atan(q.x,q.y)/6.28319;a=fract(a);
+ float dotA=1.-smoothstep(.2-w,.2+w,r),rg=smoothstep(.62-w,.62+w,r)*(1.-smoothstep(.95-w,.95+w,r));
+ float on=step(a,ring);float al=max(dotA,rg*on),bg=.55*(1.-smoothstep(1.-w,1.,r));o=vec4(vec3(al),max(al,bg));}`);
+  tex={};for(const [k,w,h] of [['pill',384,144],['panel',1024,768],['count',1024,384]]){
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    tex[k]={c,x:c.getContext('2d'),t:gl.createTexture()}}
+  const x=tex.pill.x;box(x,6,6,372,132,40,'#222');text(x,'Menú',192,74,64,'#f2f2f2');upload('pill');
+  ui.dirty=true;ui.shown='';
+}
+function box(x,a,b,w,h,r,c){x.fillStyle=c;x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.fill()}
+function text(x,s,a,b,z,c){x.fillStyle=c;x.font='600 '+z+'px system-ui,Roboto,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(s,a,b)}
+function upload(k){
+  gl.bindTexture(gl.TEXTURE_2D,tex[k].t);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,tex[k].c);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+}
+function drawPanel(){
+  const {x}=tex.panel;x.clearRect(0,0,1024,768);box(x,4,4,1016,760,44,'#222');
+  text(x,'Menú VR',512,88,60,'#f2f2f2');
+  ITEMS.forEach((it,i)=>{const h=ui.hover===i;box(x,60,164+i*192,904,164,28,h?'#e6e6e6':'#4a4a4a');text(x,it.label(),512,248+i*192,66,h?'#1a1a1a':'#f2f2f2')});
+  upload('panel');
+}
+// Rectángulo a la distancia d, en la dirección yaw/pitch, mirando hacia la cámara
+function place(yaw,pitch,d,w,h){
+  const c=Math.cos(yaw),s=Math.sin(yaw),k=Math.cos(pitch),q=Math.sin(pitch),f=[-s*k,q,-c*k],r=[c,0,-s],u=cross(r,f);
+  return {C:f.map(v=>v*d),X:r.map(v=>v*w/2),Y:u.map(v=>v*h/2),f,d};
+}
+function hit(p,F){                                              // punto mirado dentro del rectángulo, de -1 a 1
+  const k=dot(F,p.f); if(k<.1)return null;
+  const P=F.map((v,i)=>v*p.d/k-p.C[i]),a=dot(P,p.X)/dot(p.X,p.X),b=dot(P,p.Y)/dot(p.Y,p.Y);
+  return Math.abs(a)<=1&&Math.abs(b)<=1?[a,b]:null;
+}
+function uiSelect(){
+  if(!ui.on||ui.hover==null)return false;
+  const h=ui.hover;ui.dwell=0;ui.armed=false;                   // hay que apartar la vista para repetir
+  if(h==='menu'){ui.open=true;ui.pyaw=ui.yaw;ui.dirty=true}else ITEMS[h].run();
+  return true;
+}
+function uiUpdate(yaw,pitch,F,R,U,dt){
+  ui.quads=[]; if(!ui.on)return;
+  if(ui.count>0){                                               // cuenta regresiva para mirar al frente
+    ui.count-=dt; const n=Math.max(1,Math.floor(ui.count));
+    if(ui.count<1){ui.count=0;ui.hover=null;recenter();return}
+    if(ui.shown!==n){ui.shown=n;const {x}=tex.count;x.clearRect(0,0,1024,384);box(x,4,4,1016,376,44,'#222');
+      text(x,'Mira al frente, sin moverte',512,110,62,'#f2f2f2');text(x,String(n),512,262,170,'#f2f2f2');upload('count')}
+    ui.quads.push({k:'count',C:F.map(v=>v*2.2),X:R.map(v=>v*.6),Y:U.map(v=>v*.225)});return;
+  }
+  ui.shown='';
+  let hover=null;
+  if(ui.open){
+    if(Math.abs(wrap(yaw-ui.pyaw))>1.2)ui.pyaw=yaw;             // si queda atrás, vuelve al frente
+    const p=place(ui.pyaw,0,2.2,1.6,1.2),q=hit(p,F);
+    if(q){const X=(q[0]+1)*512,Y=(1-q[1])*384;ITEMS.forEach((_,i)=>{if(X>60&&X<964&&Y>164+i*192&&Y<328+i*192)hover=i})}
+    ui.quads.push({k:'panel',...p});ui.aim=true;
+  }else{
+    if(pitch>-.45)ui.yaw=yaw;                                   // el botón sigue el giro y se detiene al bajar la vista
+    const p=place(ui.yaw,-.8,1.9,.5,.1875);
+    if(hit(p,F))hover='menu'; ui.aim=pitch<-.45; if(ui.aim)ui.quads.push({k:'pill',...p});
+  }
+  if(hover!==ui.hover){ui.hover=hover;ui.dwell=0;ui.armed=true;ui.dirty=true}
+  if(hover!=null&&ui.armed){ui.dwell+=dt/DWELL;if(ui.dwell>=1)uiSelect()}
+  if(ui.open&&ui.dirty){ui.dirty=false;drawPanel()}
+  if(ui.aim)ui.quads.push({k:'ring',ring:clamp(ui.dwell,0,1),C:F.map(v=>v*1.85),X:R.map(v=>v*.045),Y:U.map(v=>v*.045)});
+}
+function uiDraw(m){
+  if(!ui.quads.length)return;
+  gl.useProgram(uiP.p);gl.bindVertexArray(empty);gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.uniformMatrix4fv(uiP.u.vp,false,m);
+  for(const q of ui.quads){
+    gl.uniform3f(uiP.u.C,q.C[0],q.C[1]+camY,q.C[2]);gl.uniform3fv(uiP.u.X,q.X);gl.uniform3fv(uiP.u.Y,q.Y);
+    gl.uniform1f(uiP.u.ring,q.ring??-1);gl.bindTexture(gl.TEXTURE_2D,tex[q.k==='ring'?'pill':q.k].t);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  }
+  gl.disable(gl.BLEND);
+}
 /* ---------- Entrar ---------- */
 let lock=null;
 async function awake(){try{lock=await navigator.wakeLock.request('screen')}catch{}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('start').hidden)awake()});
 $('go').addEventListener('click',async()=>{
   if(APP){
-    $('start').hidden=true;recenter();
-    setTimeout(()=>{if(!gotOrient||!gotMotion)say('Este celular no tiene los sensores de movimiento necesarios (giroscopio y acelerómetro).',12000)},2500);
+    $('start').hidden=true;recenter(false);
+    ui.on=true;
+    setTimeout(()=>{if(!gotOrient||!gotMotion)say('Este celular no tiene los sensores de movimiento necesarios (acelerómetro y giroscopio o brújula).',12000)},2500);
     return;
   }
   // En iPhone el permiso debe pedirse directamente desde el toque
@@ -267,7 +407,7 @@ $('go').addEventListener('click',async()=>{
     const p=await Promise.race([window.claude.use('permissions'),new Promise(r=>setTimeout(r,4000))]);
     if(p)await p.request(['motion']);
   }catch{}}
-  $('start').hidden=true;recenter();awake();
+  $('start').hidden=true;recenter(false);ui.on=true;awake();
   setTimeout(()=>{
     if(gotOrient&&gotMotion)return;
     if(!matchMedia('(pointer:coarse)').matches)say('Arrastra para mirar. Flechas arriba y abajo para mover la cámara.',6000);
