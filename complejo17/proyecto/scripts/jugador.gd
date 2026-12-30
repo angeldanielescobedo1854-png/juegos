@@ -162,7 +162,7 @@ func _camara(dt: float) -> void:
 	var vel := Vector2(velocity.x, velocity.z).length(); var f := clampf(vel / ANDA, 0.0, 1.5) * float(Ajustes.v.balanceo); _sacudida = _sacudida.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * dt)); _desv = _desv.lerp(Vector3.ZERO, 1.0 - exp(-5.0 * dt))
 	var res := sin(Time.get_ticks_msec() * 0.0014) * 0.0022 * float(Ajustes.v.balanceo); var o := Vector3(cos(_balance) * 0.011 * f, -absf(sin(_balance)) * 0.024 * f + res, 0)
 	_bajo = lerpf(_bajo, 0.0, 1.0 - exp(-11.0 * dt)); p.y += _bajo
-	cam.global_transform = Transform3D(Basis(Vector3.UP, guinada) * Basis(Vector3.RIGHT, cabeceo) * Basis.from_euler(Vector3(_sacudida.x + _desv.x, _sacudida.y, cos(_balance) * 0.0022 * f + alabeo)), p + Vector3(0, minf(_tope, ALTO - 0.12 + cuerpo) if sigue_cuerpo else ojos, 0) + Basis(Vector3.UP, guinada) * o)
+	cam.global_transform = Transform3D(Basis(Vector3.UP, guinada) * Basis(Vector3.RIGHT, cabeceo) * Basis.from_euler(Vector3(_sacudida.x + _desv.x, _sacudida.y, cos(_balance) * 0.0022 * f + alabeo)), p + Vector3(0, (ALTO - 0.12 + cuerpo if _tope > ALTO - 0.121 else minf(_tope, ALTO - 0.12 + cuerpo)) if sigue_cuerpo else ojos, 0) + Basis(Vector3.UP, guinada) * o)
 
 func _luz(dt: float) -> void:
 	var on := encendida and Partida.m("linterna") and not mundo.modo_f_final; var k := 1.0

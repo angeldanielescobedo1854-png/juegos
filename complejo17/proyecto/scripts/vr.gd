@@ -47,18 +47,20 @@ const VUELVE := -0.30       # y por encima de los que se deja de estarlo
 var _sube := NAN            # fuerza vertical medida, m/s2; en reposo vale el peso. NAN: sin acelerometro
 var _peso := 0.0
 var _peso_t := 0.0
-var _f := 0.0               # medida suavizada
-var _media := 0.0
+var _signo := 1.0
 var _reloj := 0
-var _h := 0.0               # altura al empezar el movimiento actual; 0 es de pie
-var _y := 0.0               # lo recorrido en el
-var _vy := 0.0
-var _tm := 0.0
-var _resto := 0.0           # correccion pendiente, que se reparte para que no se note
-var _parado := 0.0
-var _llano := 0.0           # tiempo con una medida constante, aunque no coincida con el peso
-var _ini_p := Vector3.ZERO  # recorrido, velocidad y tiempo al empezar a estar parado
-var _ini_l := Vector3.ZERO
+var _x := Vector3.ZERO      # altura (0 es de pie), velocidad y error del acelerometro
+var _p := Basis()           # lo que se duda de cada uno (covarianza)
+var _ult: Array[Vector2] = [] # ultimas medidas (valor, duracion): 0.35 s
+var _med := 0.0             # medida media de los ultimos instantes y cuanto varia
+var _var := 0.0
+var _temblor := 0.0         # lo que varia estando quieto
+var _quieto := 0.0
+var _calma_t := 0.0         # tramo sin tirones: donde empezo y entre que medidas se ha movido
+var _calma_y := 0.0
+var _calma_r := Vector2.ZERO
+var _pose := Vector3.UP
+var _vista_y := 0.0
 var _por_cuerpo := false
 
 ## segunda pasada del cuadro: coloca los dos ojos cuando la cabeza ya esta en su sitio
@@ -74,7 +76,7 @@ func _ready() -> void:
 func pide(si: bool) -> void:
 	if not si: apaga(""); return
 	if estado != APAGADO: return
-	_hay = false; _t = 0.0; _q = Quaternion.IDENTITY; _qs = _q; _montura = _q; _sesgo = Vector3.ZERO; _calma = 0.0; _enlaza = true; _sube = NAN; _peso_t = 0.0; _de_pie(); mensaje = "Buscando los sensores…"; estado = PROBANDO
+	_hay = false; _t = 0.0; _q = Quaternion.IDENTITY; _qs = _q; _montura = _q; _sesgo = Vector3.ZERO; _calma = 0.0; _enlaza = true; _sube = NAN; _peso_t = 0.0; _x = Vector3.ZERO; _de_pie(); mensaje = "Buscando los sensores…"; estado = PROBANDO
 	if _web and not fuente.is_valid(): JavaScriptBridge.eval("window.sensorVR && window.sensorVR.empieza()", true)
 	estado_cambiado.emit()
 
@@ -121,39 +123,56 @@ func _mueve_cabeza(dt: float) -> void:
 	else: _desvio += angle_difference(_ultima, j.guinada) # giros del propio juego o del mando
 	_ultima = wrapf(e.y + _desvio, -PI, PI); j.guinada = _ultima; j.cabeceo = e.x; j.alabeo = e.z
 
-func _de_pie() -> void: _h = 0.0; _y = 0.0; _vy = 0.0; _tm = 0.0; _resto = 0.0; _parado = 0.0; _llano = 0.0
+func _de_pie() -> void: _x = Vector3(0, 0, _x.z); _p = Basis.from_scale(Vector3(0.0, 0.0004, 0.0025)); _quieto = 0.0; _calma_t = 0.0; _vista_y = 0.0
 
-## El movil no mide a que altura esta, pero si el tiron al bajar y al subir: integrandolo dos veces sale lo recorrido. En cada pausa se
-## sabe que la velocidad es cero, y con eso se corrige el error de lo que se acaba de medir.
+## El movil no mide a que altura esta, pero si el tiron al arrancar y al frenar. Un filtro de Kalman lleva la cuenta de altura, velocidad y
+## error del sensor, y de cuanto fiarse de cada una. Que no haya tirones no significa estar quieto (bajar despacio tampoco los da): solo se
+## da por quieto si la velocidad calculada es cero dentro de lo que se duda. La altura no vuelve sola a ningun sitio: se queda.
 func _altura(dt: float) -> void:
-	if is_nan(_sube): return
+	if is_nan(_sube) or dt <= 0.0: return
+	var j := P.jugador; var pose := _q.inverse() * Vector3.UP
 	if _peso_t < 1.0: # el primer segundo mide el peso (y el signo: iPhone lo da al reves)
-		_peso = _sube if _peso_t == 0.0 else lerpf(_peso, _sube, minf(dt * 5.0, 1.0)); _media = _sube; _f = _sube; _peso_t += dt; _de_pie(); return
-	_f = lerpf(_f, _sube, 1.0 - exp(-dt / 0.03)); var a := (_f - _peso) * signf(_peso)
-	if absf(a) < 0.22: if _parado == 0.0: _ini_p = Vector3(_y, _vy, _tm)
-	_parado = _parado + dt if absf(a) < 0.22 else 0.0
-	var igual := absf(_f - _media) < 0.16; if igual and _llano == 0.0: _ini_l = Vector3(_y, _vy, _tm)
-	_llano = _llano + dt if igual else 0.0; _media = lerpf(_media, _f, 1.0 - exp(-dt * 8.0))
-	if _parado > 0.3 and absf(_vy) < 0.35 or _parado > 0.9: _peso = lerpf(_peso, _f, minf(dt * 2.0, 1.0)); _asienta(_ini_p)
-	elif _llano > 0.6: _peso = _media; _asienta(_ini_l) # nadie acelera igual tanto rato: es error del sensor
-	elif _tm > 5.0: _peso = _media; _asienta(Vector3.ZERO)
-	else: _vy += a * dt; _y += _vy * dt; _tm += dt
-	if _tm == 0.0: # en reposo, los restos pequenos vuelven a cero sin que se note
-		if _h > VUELVE * 0.75: _h = move_toward(_h, 0.0, dt * 0.06)
-	_resto *= exp(-dt * 4.0); if _cuenta > 0.0: _de_pie()
-	var j := P.jugador; if _por_cuerpo and not j.agacha_tactil: _por_cuerpo = false; _de_pie() # se levanto con el boton: vuelve a contar desde aqui
-	j.cuerpo = clampf(_h + _y + _resto, -1.2, 0.12); j.sigue_cuerpo = true
+		if _peso_t == 0.0: _ult.clear(); _peso = _sube; _med = _sube; _var = 0.0; _temblor = 0.03; _x = Vector3.ZERO
+		_peso = lerpf(_peso, _sube, minf(dt * 5.0, 1.0)); _peso_t += dt; _signo = signf(_peso); _de_pie(); _p.z.z = 0.04
+	_ult.append(Vector2(_sube, dt)); var tot := 0.0; _med = 0.0; _var = 0.0
+	for u in _ult: tot += u.y
+	while _ult.size() > 3 and tot - _ult[0].y >= 0.35: tot -= _ult[0].y; _ult.remove_at(0)
+	for u in _ult: _med += u.x / _ult.size()
+	for u in _ult: _var += (u.x - _med) * (u.x - _med) / _ult.size()
+	var sd := sqrt(_var)
+	if _peso_t < 1.0: _temblor = lerpf(_temblor, sd, 0.05); _pose = pose; return
+	# prediccion
+	var a := (_sube - _peso) * _signo - _x.z; var f := Basis(Vector3(1, 0, 0), Vector3(dt, 1, 0), Vector3(-dt * dt * 0.5, -dt, 1))
+	_x.x += _x.y * dt + a * dt * dt * 0.5; _x.y += a * dt; _p = f * _p * f.transposed()
+	_p.x.x += 0.0000001; _p.y.y += (0.0009 + pow(0.04 * a, 2)) * dt; _p.z.z += 0.0000005 * dt + 0.0144 * minf((pose - _pose).length(), 0.3); _pose = pose # al inclinarlo, el error cambia
+	# correccion
+	var media := (_med - _peso) * _signo - _x.z; var suave := sd < clampf(3.0 * _temblor, 0.09, 0.3)
+	if _calma_t > 0.0:
+		_calma_r = Vector2(minf(_calma_r.x, _med), maxf(_calma_r.y, _med)); if _calma_r.y - _calma_r.x > 0.12: _calma_t = 0.0
+	if suave and _calma_t == 0.0: _calma_y = _x.x; _calma_r = Vector2(_med, _med)
+	_calma_t = _calma_t + dt if suave else 0.0
+	if _calma_t > 4.0 and absf(_x.y) > 0.05: _rebobina(media) # tanto rato sin un solo tiron: estaba quieto y el error era del sensor
+	if suave and _x.y * _x.y < maxf(1.44 * (_p.y.y + 0.000625), 0.0064) and media * media < maxf(9.0 * (_p.z.z + 0.0004), 0.0064):
+		_quieto += dt
+		if _quieto > 0.15:
+			var m := minf(dt / 0.1, 1.0); _corrige(1, -_x.y, 0.000625 / m); _corrige(2, media, 0.0016 / m); _temblor = lerpf(_temblor, sd, minf(dt * 0.5, 1.0))
+	else: _quieto = 0.0
+	if _quieto > 1.5 and absf(_x.x) < 0.15: _x.x = move_toward(_x.x, 0.0, dt * 0.04) # de pie y quieto: limpia los restos poco a poco
+	if _quieto > 0.6 and _x.x > 0.25: _x.x = 0.0 # nadie se queda tan alto: esa es la altura de estar de pie
+	if _x.x > 1.2 or _x.x < -1.6: _rebobina(media)
+	if _cuenta > 0.0: _de_pie()
+	_vista_y += (clampf(_x.x, -1.4, 0.3) - _vista_y) * (1.0 - exp(-dt / 0.05))
+	if _por_cuerpo and not j.agacha_tactil: _por_cuerpo = false; _de_pie() # se levanto con el boton: vuelve a contar desde aqui
+	j.cuerpo = clampf(_vista_y, -1.4, 0.3); j.sigue_cuerpo = true
 	if not P.jugando(): return
 	if j.cuerpo < LIMITE and not _por_cuerpo: j.agacha_tactil = true; _por_cuerpo = true
 	elif j.cuerpo > VUELVE and _por_cuerpo: j.agacha_tactil = false; _por_cuerpo = false
 	j.por_cuerpo = _por_cuerpo
 
-## fin de un movimiento: la velocidad que sobra delata el error de lo recorrido
-func _asienta(ini: Vector3) -> void:
-	if _tm == 0.0: return
-	var ve := _h + _y + _resto; var fin := _h + ini.x - clampf(ini.y * ini.z * 0.5, -0.3, 0.3)
-	if _h < VUELVE and fin - _h > absf(_h) * 0.7 or fin > 0.0: fin = 0.0 # se ha puesto de pie
-	_h = clampf(fin, -1.2, 0.0); _resto = clampf(ve, -1.2, 0.12) - _h; _y = 0.0; _vy = 0.0; _tm = 0.0
+func _corrige(i: int, error: float, duda: float) -> void:
+	var c := _p[i]; var g := c / (c[i] + duda); _x += g * error; _p = Basis(_p.x - g * c.x, _p.y - g * c.y, _p.z - g * c.z)
+func _rebobina(media: float) -> void:
+	_x = Vector3((_calma_y if _calma_t > 0.0 and _calma_y > -1.3 and _calma_y < 0.3 else 0.0), 0.0, _x.z + clampf(media, -0.6, 0.6)); _p = Basis.from_scale(Vector3(0.0001, 0.001, 0.01)); _calma_t = 0.0
 
 ## lo que se mira ahora pasa a ser el frente nivelado
 func _fija_frente() -> void:

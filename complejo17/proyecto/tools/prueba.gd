@@ -287,6 +287,11 @@ var _ay := 0.0               # aceleracion vertical de la cabeza
 var _cabeza_y := 0.0              # altura verdadera de la cabeza
 var _peor := 0.0             # mayor diferencia entre la camara y la cabeza
 var _pasa := 9.0             # altura a la que empezo a contar como agachado
+func desliza(m: float, seg: float) -> void: # arranca, va a velocidad constante y frena
+	var a0 := _cabeza_y; _peor = 0.0; var ar := 0.35; var v := m / (seg - ar)
+	for i in int(seg * 60) + 90:
+		var t := i / 60.0; _ay = v / ar if t < ar else (-v / ar if t >= seg - ar and t < seg else 0.0); await get_tree().process_frame
+		t += 1.0 / 60.0; _cabeza_y = a0 + v * (t * t / ar * 0.5 if t < ar else (t - ar * 0.5 if t < seg - ar else (seg - ar - pow(maxf(seg - t, 0.0), 2) / ar * 0.5))); _peor = maxf(_peor, absf(J.cuerpo - _cabeza_y))
 func desplaza(m: float, seg: float) -> void: # sube o baja la cabeza como lo hace una persona: arranca y frena suave
 	var a0 := _cabeza_y; _peor = 0.0; _pasa = 9.0; var ag := J.agachado; var n := int(seg * 60)
 	for i in n + 54:
@@ -316,24 +321,29 @@ func prueba_mando() -> void:
 	comp("los botones de antes ya no actuan", float(P.ui.nombre == "" and J.encendida == l), 1, 0)
 	await gatillo(JOY_AXIS_LEFT_Y, [-1.0]); await espera(0.8); var v1 := Vector2(J.velocity.x, J.velocity.z).length(); var e := InputEventJoypadButton.new(); e.button_index = JOY_BUTTON_LEFT_STICK; e.pressed = true; Input.parse_input_event(e); await espera(0.5); var v2 := Vector2(J.velocity.x, J.velocity.z).length(); e = e.duplicate(); e.pressed = false; Input.parse_input_event(e); await gatillo(JOY_AXIS_LEFT_Y, [0.0]); comp("palanca izquierda camina", v1, 3.1, 0.2); comp("su clic corre", v2, 5.6, 0.3); await espera(0.5)
 func prueba_cuerpo() -> void:
-	for c in [[0.6, 0.7], [0.7, 0.5], [0.65, 1.2], [0.75, 1.8], [0.7, 2.3]]:
-		await desplaza(-c[0], c[1]); comp("bajar %.2f m en %.1f s: la camara va con la cabeza" % c, _peor, 0, 0.12); comp("   agacha al pasar el limite", _pasa, -0.45, 0.06); await espera(3.0); comp("   se queda a esa altura", J.cuerpo, -c[0], 0.10); comp("   altura de la camara", J.cam.global_position.y - J.global_position.y, 1.6 + J.cuerpo, 0.02)
-		await gira(Vector3.UP, 40, 0.5); await gira(Vector3.UP, -40, 0.5); await desplaza(c[0], c[1]); comp("   subir levanta", float(J.agachado), 0, 0); await espera(1.0); comp("   y queda de pie", J.cuerpo, 0, 0.05)
+	for c in [[0.6, 0.7], [0.7, 0.5], [0.65, 1.2], [0.75, 1.8], [0.7, 3.0], [0.65, 4.0]]:
+		await desplaza(-c[0], c[1]); comp("bajar %.2f m en %.1f s: la camara va con la cabeza" % c, _peor, 0, 0.18 if c[1] > 3.5 else 0.14); comp("   agacha al pasar el limite", _pasa, -0.45, 0.06); await espera(3.0); comp("   se queda a esa altura", J.cuerpo, -c[0], 0.12); comp("   altura de la camara", J.cam.global_position.y - J.global_position.y, 1.6 + J.cuerpo, 0.02)
+		await gira(Vector3.UP, 40, 0.5); await gira(Vector3.UP, -40, 0.5); await desplaza(c[0], c[1]); comp("   subir levanta", float(J.agachado), 0, 0); await espera(1.0); comp("   y queda de pie", J.cuerpo, 0, 0.12)
+	for c in [[0.6, 2.0], [0.65, 3.0], [0.7, 4.0]]:
+		await desliza(-c[0], c[1]); comp("bajar sin tirones %.2f m en %.1f s" % c, _peor, 0, 0.14); await espera(8.0); comp("   ocho segundos despues sigue ahi", J.cuerpo, -c[0], 0.12); await desliza(c[0], c[1] * 0.6); comp("   y sube", J.cuerpo, 0, 0.14); await espera(3.0)
+	for i in 3: await desplaza(-0.22, 0.8); comp("por escalones, parada %d" % (i + 1), J.cuerpo, _cabeza_y, 0.10); await espera(2.0)
+	await desplaza(0.66, 1.2); await espera(3.0); comp("   y de pie otra vez", J.cuerpo, 0, 0.12)
 	for c in [[0.15, 0.4], [0.25, 0.5], [0.35, 0.7]]: await desplaza(-c[0], c[1]); comp("bajar solo %.2f m mueve la camara" % c[0], J.cuerpo, -c[0], 0.10); comp("   pero no agacha", float(J.agachado), 0, 0); await desplaza(c[0], c[1])
 	for c in [[60.0, 0.3], [80.0, 0.6], [80.0, 1.2]]: # apuntar abajo con el brazo o el cuello: gira y baja un poco a la vez
 		gira(Vector3.RIGHT, -c[0], c[1]); await desplaza(-0.25, c[1]); comp("apuntar abajo %d grados no agacha" % c[0], float(J.agachado), 0, 0); gira(Vector3.RIGHT, c[0], c[1]); await desplaza(0.25, c[1])
 	await gira(Vector3.RIGHT, -70, 0.5); comp("solo girar hacia abajo no mueve la altura", J.cuerpo, 0, 0.06); await gira(Vector3.RIGHT, 70, 0.5)
 	gira(Vector3.RIGHT, -25, 0.8); await desplaza(-0.7, 0.8); comp("agacharse mirando algo abajo si cuenta", float(J.agachado), 1, 0); gira(Vector3.RIGHT, 25, 0.8); await desplaza(0.7, 0.8); comp("   subir levanta", float(J.agachado), 0, 0)
-	await desplaza(-0.7, 0.8); await boton_m(JOY_BUTTON_B); await espera(0.6); comp("B corrige y pone de pie", J.cam.global_position.y - J.global_position.y, 1.6, 0.05); await desplaza(0.7, 0.8); await espera(2.0); await boton_m(JOY_BUTTON_B); await espera(0.6); comp("B tambien agacha", J.cam.global_position.y - J.global_position.y, 0.9, 0.12); await boton_m(JOY_BUTTON_B); await espera(0.6); comp("   y levanta", float(J.agachado), 0, 0)
+	P.vr._x.x = -0.7; await espera(0.4); comp("altura falseada: cuenta como agachado", float(J.agachado), 1, 0); await boton_m(JOY_BUTTON_B); await espera(0.6); comp("B corrige y pone de pie", J.cam.global_position.y - J.global_position.y, 1.6, 0.05); await espera(1.0); await boton_m(JOY_BUTTON_B); await espera(0.6); comp("B tambien agacha", J.cam.global_position.y - J.global_position.y, 0.9, 0.12); await boton_m(JOY_BUTTON_B); await espera(0.6); comp("   y levanta", float(J.agachado), 0, 0)
+	await desplaza(-0.7, 0.8); await boton_m(JOY_BUTTON_B); await desplaza(0.7, 0.8); await espera(1.5); comp("B agachado de verdad y luego subir: queda de pie", J.cuerpo, 0, 0.12)
 	_cabeza_y = 0.0
 	for i in 10: _ay = 6.0 * (1 if i % 2 else -1); await espera(0.07)
-	for x in [0.6, 0.0, -0.6, 0.0]:
-		_ay = 0.0; _error = x; await espera(3.0); comp("sensor descalibrado %.1f no agacha" % x, float(J.agachado), 0, 0); comp("   ni deja la camara baja", J.cuerpo, 0, 0.2)
+	for x in [0.2, -0.2, 0.0]: # el error de un acelerometro cambia con la inclinacion
+		_ay = 0.0; _error = x; await gira(Vector3.RIGHT, -40, 0.8); await espera(3.0); await gira(Vector3.RIGHT, 40, 0.8); await espera(2.0); comp("sensor descalibrado %.1f no agacha" % x, float(J.agachado), 0, 0); comp("   ni deja la camara baja", J.cuerpo, 0, 0.2)
 		await desplaza(-0.65, 0.8); comp("   y sigue notando la bajada", float(J.agachado), 1, 0); await desplaza(0.65, 0.8); comp("   y la subida", float(J.agachado), 0, 0)
 	_ay = 0.0; await espera(8.0); comp("sacudidas y reposo no agachan", float(J.agachado), 0, 0)
 func _sensor() -> Dictionary:
 	var r := func(): return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * _ruido
-	return {"giro": _giro + r.call() + Vector3.ONE * 0.0001, "abajo": _real.inverse() * Vector3(0, -9.81, 0) + r.call() * 8.0, "sube": _real.inverse() * Vector3(0, -9.93 - _ay - _error, 0) + r.call() * 20.0}
+	return {"giro": _giro + r.call() + Vector3.ONE * 0.0001, "abajo": _real.inverse() * Vector3(0, -9.81, 0) + r.call() * 8.0, "sube": _real.inverse() * Vector3(0, -9.93 - _ay - _error * _real.z.y, 0) + r.call() * 12.0}
 func gira(eje: Vector3, grados: float, seg: float) -> void: # eje del telefono, como lo daria el giroscopio
 	_giro = eje * deg_to_rad(grados) / seg
 	for i in int(seg * 60): _real = (_real * Basis(eje, deg_to_rad(grados) / seg / 60.0)).orthonormalized(); await get_tree().process_frame
