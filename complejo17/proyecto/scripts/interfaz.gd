@@ -157,11 +157,11 @@ func abre_ajustes(atras: Callable) -> void:
 func _pestana_vr(g: Control) -> void:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 4); var bs := []
 	for e in [["OFF", false], ["ON", true]]: var b := Button.new(); b.text = e[0]; b.toggle_mode = true; b.add_theme_font_size_override("font_size", 17); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.pressed.connect(func(): Sonido.ui("tecla", -14); P.vr.pide(e[1])); bs.append(b); h.add_child(b)
-	_fila(g, "Modo VR", h); _des(g, "Separación de ojos", "vr_ipd", 55, 75, 1, " mm"); var ca := _bot(g, "Calibrar la orientación", func(): P.vr.calibra(); P.vr.mensaje = "Al volver al juego, mira al frente durante cinco segundos."; P.vr.estado_cambiado.emit())
+	_fila(g, "Modo VR", h); _des(g, "Separación de ojos", "vr_ipd", 55, 75, 1, " mm"); _des(g, "Altura de tu cara, de pie", "vr_altura", 140, 200, 1, " cm"); var ca := _bot(g, "Calibrar posición y orientación", func(): P.vr.calibra(); P.vr.mensaje = "Al volver al juego, ponte de pie y mira al frente durante cinco segundos."; P.vr.estado_cambiado.emit())
 	if OS.has_feature("web") and Ajustes.movil: _bot(g, "Pantalla completa", func(): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN))
 	var l := _l("", fx, 18, AMAR); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; g.add_child(l)
-	var a := _l("Para visores en los que se mete el móvil. Al mover la cabeza cambia hacia dónde miras; si bajas o subes el cuerpo, la cámara baja o sube contigo. Para caminar hace falta un mando. Para volver a este menú, mantén un dedo en la pantalla.", fx, 17, TENUE); a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; g.add_child(a)
-	var f := func(): l.text = P.vr.mensaje; ca.disabled = P.vr.estado != ModoVR.ENCENDIDO; bs[0].set_pressed_no_signal(P.vr.estado == ModoVR.APAGADO); bs[1].set_pressed_no_signal(P.vr.estado != ModoVR.APAGADO)
+	var a := _l("Para visores en los que se mete el móvil. La cámara del juego está donde esté el móvil: si te agachas, te levantas o te asomas, va contigo. En Android usa la cámara trasera, así que no la tapes y juega con luz. Para caminar hace falta un mando. Para volver a este menú, mantén un dedo en la pantalla.", fx, 17, TENUE); a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; g.add_child(a)
+	var f := func(): l.text = (P.vr.mensaje + "\n" + P.vr.texto_posicion()).strip_edges(); ca.disabled = P.vr.estado != ModoVR.ENCENDIDO; bs[0].set_pressed_no_signal(P.vr.estado == ModoVR.APAGADO); bs[1].set_pressed_no_signal(P.vr.estado != ModoVR.APAGADO)
 	f.call(); P.vr.estado_cambiado.connect(f); l.tree_exiting.connect(func(): P.vr.estado_cambiado.disconnect(f))
 
 func _fila(g: Control, t: String, w: Control) -> void:

@@ -6,7 +6,7 @@ var v := {"calidad": 1, "escala": 1.0, "fov": 72.0, "brillo": 1.0, "bloom": true
 	"sens": 1.0, "sens_tactil": 1.0, "invertir": false, "correr_fijo": false, "agachar_fijo": true, "subtitulos": true, "tam_sub": 1.0, "resolucion_auto": true,
 	"vol_general": 0.9, "vol_ambiente": 1.0, "vol_efectos": 1.0, "vol_voces": 1.0, "vol_musica": 0.8,
 	"tactil": "auto", "tam_botones": 1.0, "op_botones": 0.55, "pos_botones": {},
-	"gatillos_inv": false, "vr": false, "vr_ipd": 63.0}
+	"gatillos_inv": false, "vr": false, "vr_ipd": 63.0, "vr_altura": 175.0, "vr_camara": false}
 var movil := false
 var primera_vez := true
 

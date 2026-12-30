@@ -24,7 +24,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS; get_tree().auto_accept_quit = false; Materiales.calidad = Ajustes.v.calidad; mando = Mando.new(); mando.P = self; add_child(mando); vr = ModoVR.new(); vr.P = self; add_child(vr); ui = Interfaz.new(); ui.P = self; add_child(ui); ui.negro.color.a = 0.0; ui.carga(0.02); await get_tree().process_frame; await get_tree().process_frame
 	mundo = Mundo.new(); mundo.principal = self; mundo.process_mode = Node.PROCESS_MODE_PAUSABLE; add_child(mundo); Sonido.mundo = mundo; mundo.montaje.connect(ui.carga); var we := WorldEnvironment.new(); amb = Mundo.crea_entorno(Ajustes.v.calidad); we.environment = amb; add_child(we); mundo.entorno = amb; await mundo.montar()
 	jugador = Jugador.new(); jugador.mundo = mundo; jugador.process_mode = Node.PROCESS_MODE_PAUSABLE; mundo.jugador = jugador; add_child(jugador); mundo.camara = jugador.cam; ui.tactil.jugador = jugador; director = Director.new(); director.process_mode = Node.PROCESS_MODE_PAUSABLE; add_child(director); director.monta(mundo); jugador.paso_dado.connect(director.paso)
-	_cam_t = Camera3D.new(); _cam_t.fov = 52; _cam_t.far = 130; add_child(_cam_t); Ajustes.cambiado.connect(_ajuste); Ajustes.v.calidad = clampi(int(Ajustes.v.calidad), 0, 2); _aplica_todo(); mundo.cambio_sala.connect(func(_s): _guard = maxf(_guard, 2.0)); titulo(); if Ajustes.v.vr: vr.pide(true)
+	_cam_t = Camera3D.new(); _cam_t.fov = 52; _cam_t.far = 130; add_child(_cam_t); Ajustes.cambiado.connect(_ajuste); Ajustes.v.calidad = clampi(int(Ajustes.v.calidad), 0, 2); _aplica_todo(); mundo.cambio_sala.connect(func(_s): _guard = maxf(_guard, 2.0)); titulo(); if Ajustes.v.vr: vr.pide(true, not Ajustes.v.vr_camara)
 
 func jugando() -> bool: return estado == JUEGO
 

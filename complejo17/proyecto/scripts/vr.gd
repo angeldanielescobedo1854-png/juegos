@@ -62,6 +62,19 @@ var _calma_r := Vector2.ZERO
 var _pose := Vector3.UP
 var _vista_y := 0.0
 var _por_cuerpo := false
+# posicion real del movil, seguida con su camara (ARCore, solo Android). Mientras la hay, manda sobre el calculo de arriba
+const SUELTA := 0.6         # hasta donde se aparta la cabeza del cuerpo; mas alla, el centro se arrastra
+var _ar: Object
+var ar_estado := 0          # los de PosicionVR.java: 3 siguiendo, 4 camara tapada o a oscuras, negativos: no se puede
+var _ar_n := -1             # numero de la ultima medida
+var _ar_p := Vector3.ZERO   # ultima posicion, su velocidad y hace cuanto llego
+var _ar_v := Vector3.ZERO
+var _ar_t := 0.0
+var _ar_giro := 0.0         # giro entre su norte y el del giroscopio
+var _ar_ancla := Vector3.ZERO # donde esta el movil al estar de pie en el sitio
+var _ar_lista := false      # hay ancla
+var _ar_y := 0.0
+var _ar_xz := Vector3.ZERO
 
 ## segunda pasada del cuadro: coloca los dos ojos cuando la cabeza ya esta en su sitio
 class Pasada extends Node:
@@ -73,15 +86,16 @@ func _ready() -> void:
 	var s := Pasada.new(); s.vr = self; s.process_mode = Node.PROCESS_MODE_ALWAYS; s.process_priority = 100; add_child(s)
 
 # --- encender y apagar -----------------------------------------------------
-func pide(si: bool) -> void:
+func pide(si: bool, insiste := true) -> void:
 	if not si: apaga(""); return
 	if estado != APAGADO: return
-	_hay = false; _t = 0.0; _q = Quaternion.IDENTITY; _qs = _q; _montura = _q; _sesgo = Vector3.ZERO; _calma = 0.0; _enlaza = true; _sube = NAN; _peso_t = 0.0; _x = Vector3.ZERO; _de_pie(); mensaje = "Buscando los sensores…"; estado = PROBANDO
+	_hay = false; _t = 0.0; _q = Quaternion.IDENTITY; _qs = _q; _montura = _q; _sesgo = Vector3.ZERO; _calma = 0.0; _enlaza = true; _sube = NAN; _peso_t = 0.0; _x = Vector3.ZERO; _de_pie(); mensaje = "Buscando los sensores…"; estado = PROBANDO; _ar_empieza(insiste)
 	if _web and not fuente.is_valid(): JavaScriptBridge.eval("window.sensorVR && window.sensorVR.empieza()", true)
 	estado_cambiado.emit()
 
 func apaga(motivo: String) -> void:
-	var antes := estado; estado = APAGADO; mensaje = motivo; _oculta()
+	var antes := estado; estado = APAGADO; mensaje = motivo; _oculta(); if _ar: _ar.para()
+	ar_estado = 0
 	if _web and antes != APAGADO: JavaScriptBridge.eval("window.sensorVR && window.sensorVR.para()", true)
 	if Ajustes.v.vr: Ajustes.pon("vr", false)
 	estado_cambiado.emit()
@@ -108,8 +122,8 @@ func _process(dt: float) -> void:
 	if not vista: return
 	# suavizado adaptable: quieto filtra el temblor, en movimiento no anade retraso
 	var a := _qs.angle_to(_q); _qs = _qs.slerp(_q, 1.0 - exp(-paso * lerpf(16.0, 75.0, smoothstep(0.002, 0.035, a)))).normalized()
-	var ya := Time.get_ticks_usec(); _altura(minf(dt if fuente.is_valid() else (ya - _reloj) * 0.000001, 0.3)); _reloj = ya # reloj real: el del motor se frena si faltan cuadros
-	if not get_tree().paused: _mueve_cabeza(paso)
+	var ya := Time.get_ticks_usec(); _altura(minf(dt if fuente.is_valid() else (ya - _reloj) * 0.000001, 0.3)); _ar_lee(paso); _reloj = ya # reloj real: el del motor se frena si faltan cuadros
+	if not get_tree().paused: _mueve_cabeza(paso); _situa(paso)
 	if _dedo >= 0:
 		_pulsado += dt
 		if _pulsado > 0.8 and P.jugando(): _dedo = -1; P.pausa()
@@ -161,13 +175,61 @@ func _altura(dt: float) -> void:
 	if _quieto > 0.6 and _x.x > 0.25: _x.x = 0.0 # nadie se queda tan alto: esa es la altura de estar de pie
 	if _x.x > 1.2 or _x.x < -1.6: _rebobina(media)
 	if _cuenta > 0.0: _de_pie()
-	_vista_y += (clampf(_x.x, -1.4, 0.3) - _vista_y) * (1.0 - exp(-dt / 0.05))
-	if _por_cuerpo and not j.agacha_tactil: _por_cuerpo = false; _de_pie() # se levanto con el boton: vuelve a contar desde aqui
-	j.cuerpo = clampf(_vista_y, -1.4, 0.3); j.sigue_cuerpo = true
+	_vista_y += (clampf(_x.x, -1.4, 0.3) - _vista_y) * (1.0 - exp(-dt / 0.05)); j.sigue_cuerpo = true
+
+## lleva la cabeza del juego a donde esta el movil: con la camara si se puede, y si no con lo que calcula _altura()
+func _situa(dt: float) -> void:
+	var j := P.jugador; var sigue := ar_estado == 3 and _ar_lista
+	if sigue:
+		var q := _ar_p + _ar_v * minf(_ar_t + 0.03, 0.08) - _ar_ancla; if _cuenta > 0.0: q = Vector3.ZERO
+		var k := 1.0 - exp(-dt / 0.03); _ar_y += (q.y - _ar_y) * k
+		var h := Vector3(q.x, 0, q.z); if h.length() > SUELTA: _ar_ancla += h - h.limit_length(SUELTA); h = h.limit_length(SUELTA)
+		_ar_xz += (h - _ar_xz) * k; j.asoma = Basis(Vector3.UP, _ar_giro + _desvio) * _ar_xz
+		_x = Vector3(_ar_y, 0.0, _x.z); _p = Basis.from_scale(Vector3(0.0001, 0.001, maxf(_p.z.z, 0.0025))); _calma_t = 0.0; _quieto = 0.0; _vista_y = _ar_y # si la camara se pierde, sigue desde aqui
+	else: j.asoma = j.asoma.lerp(Vector3.ZERO, 1.0 - exp(-dt * 2.0))
+	if _por_cuerpo and not j.agacha_tactil: # se levanto con el boton
+		_por_cuerpo = false; if not sigue: _de_pie() # sin camara, vuelve a contar desde aqui
+	if sigue or not is_nan(_sube) and _peso_t >= 1.0: j.sigue_cuerpo = true
+	j.cuerpo = clampf(_vista_y, 0.3 - j.alto_vr, 0.3)
 	if not P.jugando(): return
 	if j.cuerpo < LIMITE and not _por_cuerpo: j.agacha_tactil = true; _por_cuerpo = true
 	elif j.cuerpo > VUELVE and _por_cuerpo: j.agacha_tactil = false; _por_cuerpo = false
 	j.por_cuerpo = _por_cuerpo
+
+func _ar_empieza(insiste: bool) -> void:
+	_ar_n = -1; _ar_lista = false; _ar_v = Vector3.ZERO; ar_estado = 0
+	if Engine.has_singleton("PosicionVR"): _ar = Engine.get_singleton("PosicionVR"); _ar.empieza(insiste); Ajustes.pon("vr_camara", true) # al arrancar solo pide permiso la primera vez
+
+func _ar_lee(dt: float) -> void:
+	var antes := ar_estado; var n := -1; var pos := Vector3.ZERO; var giro := Quaternion.IDENTITY
+	if fuente.is_valid():
+		var d: Dictionary = fuente.call(); ar_estado = int(d.get("ar", 0)); if ar_estado == 3: n = d.ar_n; pos = d.ar_p; giro = d.ar_q
+	elif _ar:
+		var m: PackedFloat32Array = _ar.lee(); if m.size() < 9: return
+		ar_estado = int(m[0]); n = int(m[1]); pos = Vector3(m[2], m[3], m[4]); giro = Quaternion(m[5], m[6], m[7], m[8]).normalized()
+	if ar_estado != antes: estado_cambiado.emit()
+	_ar_t += dt
+	if ar_estado != 3: _ar_v = Vector3.ZERO; return
+	if n == _ar_n: return
+	# los dos sistemas tienen el mismo arriba; hacia donde mira el movil en cada uno dice cuanto estan girados
+	var a := _q * Vector3.FORWARD; var b := giro * Vector3.FORWARD; a.y = 0.0; b.y = 0.0
+	if a.length() > 0.3 and b.length() > 0.3:
+		var g := b.signed_angle_to(a, Vector3.UP); _ar_giro = lerp_angle(_ar_giro, g, 0.05) if _ar_lista else g
+	var salto := pos - _ar_p
+	if not _ar_lista or _cuenta > 0.0: _ar_ancla = pos - Vector3(0, 0.0 if _cuenta > 0.0 else _vista_y, 0); _ar_y = pos.y - _ar_ancla.y; _ar_xz = Vector3.ZERO; _ar_lista = true; _ar_v = Vector3.ZERO
+	elif antes == 3 and _ar_t < 0.2 and salto.length() > 0.35: _ar_ancla += salto; _ar_v = Vector3.ZERO # se ha resituado: no es un movimiento
+	elif antes == 3 and _ar_n >= 0: _ar_v = _ar_v.lerp((salto / maxf(_ar_t, 0.01)).limit_length(4.0), 0.6)
+	_ar_n = n; _ar_p = pos; _ar_t = 0.0
+
+func texto_posicion() -> String:
+	if ar_estado == 3: return "La cámara del móvil sigue tu posición."
+	if ar_estado == 4: return "La cámara trasera no ve bien: destápala o enciende la luz."
+	if ar_estado in [1, 2]: return "Preparando el seguimiento con la cámara…"
+	if ar_estado == -1: return "Sin permiso de cámara: la altura es aproximada."
+	if ar_estado == -2: return "Este móvil no es compatible con ARCore: la altura es aproximada."
+	if ar_estado == -3: return "Falta instalar «Servicios de Google Play para RA»: la altura es aproximada."
+	if ar_estado == -4: return "La cámara no está disponible: la altura es aproximada."
+	return ""
 
 func _corrige(i: int, error: float, duda: float) -> void:
 	var c := _p[i]; var g := c / (c[i] + duda); _x += g * error; _p = Basis(_p.x - g * c.x, _p.y - g * c.y, _p.z - g * c.z)
@@ -234,7 +296,7 @@ func _oculta() -> void:
 	if not vista: return
 	vista = false; _dedo = -1; get_viewport().disable_3d = false; _panel.queue_free(); for s in _sv: s.queue_free()
 	_sv.clear(); _cam.clear(); _ojo.clear(); _tex.clear(); var j := P.jugador; if _por_cuerpo: j.agacha_tactil = false; _por_cuerpo = false
-	j.sigue_cuerpo = false; j.por_cuerpo = false; j.cuerpo = 0.0; _de_pie()
+	j.sigue_cuerpo = false; j.por_cuerpo = false; j.cuerpo = 0.0; j.asoma = Vector3.ZERO; _de_pie()
 	j.alabeo = 0.0; j.cabeceo = clampf(j.cabeceo, -1.45, 1.45); j.cam.fov = Ajustes.v.fov
 	P.ui._aplica(); P._ajuste("escala")
 
@@ -273,7 +335,8 @@ func _dibuja(i: int) -> void:
 	if j.objetivo: o.draw_arc(m, _d * 0.011, 0, TAU, 20, Color(Interfaz.CREMA, 0.8), 1.5, true)
 	else: o.draw_circle(m, maxf(_d * 0.003, 1.2), Color(Interfaz.CREMA, 0.45))
 	var x := disparidad(TEXTO_M) * s
-	if _cuenta > 0.0: _linea(o, "Mira al frente\n%d" % ceili(_cuenta), x, 0.30, 0.05, 1.0); _linea(o, "Para abrir el menú, mantén un dedo en la pantalla", x, 0.68, 0.032, 0.8); return
+	if _cuenta > 0.0: _linea(o, "Ponte de pie y mira al frente\n%d" % ceili(_cuenta), x, 0.26, 0.05, 1.0); _linea(o, texto_posicion(), x, 0.56, 0.032, 1.0); _linea(o, "Para abrir el menú, mantén un dedo en la pantalla", x, 0.68, 0.032, 0.8); return
+	if ar_estado == 4 and P.jugando(): _linea(o, texto_posicion(), x, 0.86, 0.028, 0.8)
 	_linea(o, j.texto_objetivo(), x, 0.56, 0.036, 1.0); _linea(o, u._aviso.text, x, 0.66, 0.034, u._aviso.modulate.a)
 	if u._sub.text != "": _linea(o, u._sub.text, x, 0.75, 0.034 * float(Ajustes.v.tam_sub), u._sub.modulate.a)
 func _linea(o: Control, t: String, x: float, y: float, tam: float, a: float) -> void:
