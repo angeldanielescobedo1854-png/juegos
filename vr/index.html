@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Campo gris VR</title>
+<meta name="claude:search" content="Campo 3D en tonos grises para visor de realidad virtual tipo Cardboard, con una imagen curva por cada ojo. La cámara gira con la cabeza y sube o baja cuando el celular se mueve arriba o abajo. Se toca la pantalla para recentrar.">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;left:0;top:0;transform-origin:0 0;display:block}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;box-sizing:border-box;text-align:center;background:rgba(0,0,0,.62);color:#f2f2f2;font:17px/1.5 system-ui,sans-serif}
+#start[hidden],#msg[hidden]{display:none}
+h1{margin:0;font-size:34px;line-height:1.1;font-weight:650}
+p{margin:0;max-width:34ch}
+button{font:600 18px system-ui,sans-serif;padding:14px 30px;border:0;border-radius:10px;background:#f2f2f2;color:#1a1a1a;touch-action:manipulation}
+button:active{background:#c8c8c8}
+button:focus-visible{outline:3px solid #999;outline-offset:3px}
+#msg{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(88vw,460px);box-sizing:border-box;padding:12px 16px;border-radius:10px;background:#222;color:#f2f2f2;font:15px/1.4 system-ui,sans-serif;text-align:center}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="start"><h1>Campo gris VR</h1>
+<p>Entra, pon el celular en los lentes y quédate quieto un segundo. Toca la pantalla para recentrar.</p>
+<button id="go">Entrar</button></div>
+<div id="msg" role="status" hidden></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+
+/* ---------- Lentes: forma de la imagen de cada ojo ----------
+   Unidad = media altura de la imagen. Lienzo de referencia 2000x900.
+   tan(ángulo) = r * A * (1 + K1 r² + K2 r⁴), r = distancia al centro del lente. */
+const LENS={cx:613.2,cy:486.9,A:.68,K1:.3136,K2:.0731,out:1.70,inn:.744,top:1.079,bot:.822,ipd:.063};
+const EYE_HEIGHT=1.6;           // metros, de pie
+const H_MIN=-1.25, H_MAX=.7;    // cuánto puede bajar o subir la cámara
+const GAIN=1.22;                // compensa lo que el filtro recorta del movimiento
+
+/* ---------- Altura: aceleración vertical -> desplazamiento en metros ---------- */
+function makeHeightTracker(){
+  let g=9.81,v=0,h=0,last=0,sign=0,n=0,calm=0,win=[];
+  return {
+    get h(){return h*GAIN},
+    reset(){v=0;h=0;win=[];calm=0},
+    // ax,ay,az incluyen gravedad; b,c = beta y gamma en radianes; t en ms
+    push(ax,ay,az,b,c,t){
+      const up=-Math.cos(b)*Math.sin(c)*ax+Math.sin(b)*ay+Math.cos(b)*Math.cos(c)*az;
+      if(!sign){ if(Math.abs(up)<6)return; sign=Math.sign(up) }   // iOS entrega el signo invertido
+      const raw=up*sign, dt=last?clamp((t-last)/1000,0,.1):0; last=t;
+      win.push([t,raw]); while(t-win[0][0]>260)win.shift();
+      let lo=1e9,hi=-1e9,m=0; for(const [,x] of win){lo=Math.min(lo,x);hi=Math.max(hi,x);m+=x} m/=win.length;
+      if(n<30){ n++; g+=(raw-g)/n; return }                       // calibración inicial
+      const still=win.length>5 && hi-lo<.45 && Math.abs(m-g)<.3;
+      calm=still?calm+dt:0;
+      let a=raw-g; if(Math.abs(a)<.05)a=0;
+      v+=a*dt;
+      if(calm>.06){                                               // quieto: la velocidad real es cero
+        v*=Math.exp(-dt*14); g+=(m-g)*Math.min(1,dt*1.5);
+        if(calm>.6 && Math.abs(h)<.15) h*=Math.exp(-dt*.8);       // absorbe la deriva cerca de estar de pie
+      } else v*=Math.exp(-dt*.25);
+      h+=v*dt;
+      if(h<H_MIN){h=H_MIN;v=Math.max(0,v)} if(h>H_MAX){h=H_MAX;v=Math.min(0,v)}
+    }
+  };
+}
+const tracker=makeHeightTracker();
+
+/* ---------- Orientación de la cabeza ---------- */
+const head={r:[1,0,0],f:[0,0,-1],yaw0:0,has:false,recenter:true,beta:0,gamma:0};
+let rotated=false, gotOrient=false, gotMotion=false;
+const norm=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function screenAngle(){
+  const s=screen.orientation&&screen.orientation.angle, a=s??window.orientation??0;
+  return (a+(rotated?90:0))*Math.PI/180;
+}
+let target=null;
+addEventListener('deviceorientation',e=>{
+  if(e.beta==null||e.gamma==null)return;
+  gotOrient=true;
+  const D=Math.PI/180,a=(e.alpha||0)*D,b=e.beta*D,c=e.gamma*D;
+  head.beta=b;head.gamma=c;
+  const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(c),sg=Math.sin(c);
+  const M=[[ca*cg-sa*sb*sg,-sa*cb,ca*sg+sa*sb*cg],[sa*cg+ca*sb*sg,ca*cb,sa*sg-ca*sb*cg],[-cb*sg,sb,cb*cg]];
+  const world=d=>{const x=dot(M[0],d),y=dot(M[1],d),z=dot(M[2],d);return [x,z,-y]};
+  const th=screenAngle();
+  target={r:world([Math.cos(th),-Math.sin(th),0]),f:world([0,0,-1])};
+});
+addEventListener('devicemotion',e=>{
+  const a=e.accelerationIncludingGravity;
+  if(!a||a.x==null||!gotOrient)return;
+  gotMotion=true;
+  tracker.push(a.x,a.y,a.z,head.beta,head.gamma,e.timeStamp||performance.now());
+});
+function recenter(){ head.recenter=true; tracker.reset(); manual.y=0; manual.yaw=0; manual.pitch=0 }
+
+/* Sin sensores (computadora): arrastrar para mirar, flechas para subir y bajar */
+const manual={yaw:0,pitch:0,y:0,keys:{}};
+addEventListener('keydown',e=>{manual.keys[e.key]=1}); addEventListener('keyup',e=>{delete manual.keys[e.key]});
+addEventListener('blur',()=>manual.keys={});
+let drag=null;
+const cv=$('c');
+cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,0]});
+addEventListener('pointermove',e=>{
+  if(!drag)return; const dx=e.clientX-drag[0],dy=e.clientY-drag[1];
+  drag=[e.clientX,e.clientY,drag[2]+Math.abs(dx)+Math.abs(dy)];
+  if(!gotOrient){manual.yaw+=dx*.004;manual.pitch=clamp(manual.pitch+dy*.004,-1.4,1.4)}
+});
+addEventListener('pointerup',()=>{if(drag&&drag[2]<12)recenter();drag=null});
+addEventListener('pointercancel',()=>drag=null);
+
+/* ---------- WebGL ---------- */
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+function say(t,ms){$('msg').textContent=t;$('msg').hidden=false;clearTimeout(say.t);if(ms)say.t=setTimeout(()=>$('msg').hidden=true,ms)}
+function program(vs,fs){
+  const p=gl.createProgram();
+  for(const [k,s] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
+    const o=gl.createShader(k);gl.shaderSource(o,'#version 300 es\nprecision highp float;\n'+s);gl.compileShader(o);
+    if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}
+  gl.linkProgram(p); if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+  const u={};for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const a=gl.getActiveUniform(p,i).name;u[a]=gl.getUniformLocation(p,a)}
+  return {p,u};
+}
+const SKY='vec3 sky(float y){return vec3(mix(.74,.46,smoothstep(0.,.75,y)));}\n';
+let scene,lens,skyP,vao,count,flat,empty,eyes=[];
+function init(){
+  scene=program(`layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in float s;
+uniform mat4 vp;out vec3 w;out vec3 nn;out float sh;void main(){w=p;nn=n;sh=s;gl_Position=vp*vec4(p,1.);}`,
+SKY+`in vec3 w;in vec3 nn;in float sh;uniform vec3 eye;out vec4 o;
+float grid(vec2 q,float wd){vec2 f=fwidth(q),g=abs(fract(q-.5)-.5);vec2 l=1.-smoothstep(vec2(wd),vec2(wd)+f*1.5,g);
+ l*=clamp(1.-f*2.,0.,1.);return max(l.x,l.y);}
+void main(){float c;
+ if(sh<0.){c=.40;c=mix(c,.31,grid(w.xz,.008));c=mix(c,.22,grid(w.xz/5.,.004));if(sh<-1.5)c*=.62;}
+ else{float d=max(dot(nn,normalize(vec3(.5,.8,.35))),0.);c=sh*(.42+.62*d);c*=mix(.72,1.,smoothstep(0.,.9,w.y));}
+ vec3 r=w-eye;float f=1.-exp(-pow(length(r)/62.,1.8));
+ o=vec4(mix(vec3(c),sky(0.),f),1.);}`);
+  skyP=program(`uniform vec4 fr;uniform vec3 R,U,F;out vec3 d;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1);
+ vec2 t=mix(fr.xy,fr.zw,q);d=F+R*t.x+U*t.y;gl_Position=vec4(q*2.-1.,.9999,1.);}`,
+SKY+`in vec3 d;out vec4 o;void main(){vec3 c=sky(normalize(d).y);c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5)-.5)/255.;o=vec4(c,1.);}`);
+  lens=program(`out vec2 q;void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1);gl_Position=vec4(q*2.-1.,0.,1.);}`,
+`in vec2 q;uniform sampler2D tx;uniform vec4 fr;uniform vec2 ctr;uniform vec3 k;out vec4 o;
+void main(){vec2 r=(q*vec2(1000.,900.)-ctr)/450.;float r2=dot(r,r);
+ vec2 uv=(r*k.x*(1.+k.y*r2+k.z*r2*r2)-fr.xy)/(fr.zw-fr.xy);
+ vec2 e=min(uv,1.-uv)/fwidth(uv);float m=clamp(min(e.x,e.y)+.5,0.,1.);
+ o=vec4(texture(tx,uv).rgb*m,1.);}`);
+  // Geometría: suelo, bloques y sus sombras
+  const V=[],S=[],quad=(a,b,c,d,n,s)=>{for(const p of [a,b,c,a,c,d])V.push(...p,...n,s)};
+  const G=160; quad([-G,0,G],[G,0,G],[G,0,-G],[-G,0,-G],[0,1,0],-1);
+  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const B=[[-1.7,-3.2,.8,.75,.8,.62],[1.6,-2.6,.5,1.25,.5,.72],[.2,-6.5,1.6,.45,1.0,.55],[-3.6,-7,.9,2.6,.9,.66],[4.2,-7.5,1.3,1.6,1.3,.5]];
+  for(let i=0;i<110;i++){const a=rnd()*6.283,d=7+rnd()*rnd()*62,w=.5+rnd()*1.7,hh=.4+rnd()*rnd()*(1.5+d*.09);
+    B.push([Math.sin(a)*d,Math.cos(a)*d,w,hh,.5+rnd()*1.7,.42+rnd()*.36])}
+  for(const [x,z,w,h,d,s] of B){
+    const a=x-w/2,b=x+w/2,c=z-d/2,e=z+d/2;
+    quad([a,0,e],[b,0,e],[b,h,e],[a,h,e],[0,0,1],s);quad([b,0,c],[a,0,c],[a,h,c],[b,h,c],[0,0,-1],s);
+    quad([b,0,e],[b,0,c],[b,h,c],[b,h,e],[1,0,0],s);quad([a,0,c],[a,0,e],[a,h,e],[a,h,c],[-1,0,0],s);
+    quad([a,h,e],[b,h,e],[b,h,c],[a,h,c],[0,1,0],s);
+    const X=-h*.62,Z=-h*.44,y=.006,q=(p)=>[p[0],y,p[1]];       // sombra: contorno del bloque proyectado al suelo
+    const pts=[[b,e],[b,c],[b+X,c+Z],[a+X,c+Z],[a+X,e+Z],[a,e]].map(q);
+    for(let i=1;i<5;i++)for(const p of [pts[0],pts[i],pts[i+1]])S.push(...p,0,1,0,-2);
+  }
+  const all=V.slice(0,42).concat(S,V.slice(42)); flat=6+S.length/7; count=all.length/7;
+  vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(all),gl.STATIC_DRAW);
+  [[3,0],[3,12],[1,24]].forEach(([n,o],i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,28,o)});
+  empty=gl.createVertexArray();eyes=[];size();
+}
+let view={x:0,y:0,w:0,h:0},bw=0,bh=0;
+function size(){
+  const W=innerWidth,H=innerHeight; rotated=H>W;                 // en vertical se gira la imagen
+  const w=rotated?H:W,h=rotated?W:H,dpr=Math.min(devicePixelRatio||1,2.5);
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);cv.style.width=w+'px';cv.style.height=h+'px';
+  cv.style.transform=rotated?`translateX(${W}px) rotate(90deg)`:'none';
+  const s=Math.min(cv.width/2000,cv.height/900);
+  view={w:Math.round(1000*s),h:Math.round(900*s)};view.x=Math.round(cv.width/2-view.w);view.y=Math.round((cv.height-view.h)/2);
+  const nw=Math.min(1500,Math.max(64,Math.round(view.w*1.3))),nh=Math.round(nw*(LENS.top+LENS.bot)/(LENS.out+LENS.inn));
+  if(nw===bw&&eyes.length)return; bw=nw;bh=nh;
+  for(const e of eyes){gl.deleteFramebuffer(e.ms);gl.deleteFramebuffer(e.fb);gl.deleteTexture(e.tx);e.rb.forEach(r=>gl.deleteRenderbuffer(r))}
+  const smp=Math.min(4,gl.getParameter(gl.MAX_SAMPLES));
+  eyes=[0,1].map(()=>{
+    const ms=gl.createFramebuffer(),fb=gl.createFramebuffer(),tx=gl.createTexture(),rb=[gl.createRenderbuffer(),gl.createRenderbuffer()];
+    gl.bindFramebuffer(gl.FRAMEBUFFER,ms);
+    [[gl.RGBA8,gl.COLOR_ATTACHMENT0],[gl.DEPTH_COMPONENT24,gl.DEPTH_ATTACHMENT]].forEach(([f,at],i)=>{
+      gl.bindRenderbuffer(gl.RENDERBUFFER,rb[i]);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,smp,f,bw,bh);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,at,gl.RENDERBUFFER,rb[i])});
+    gl.bindTexture(gl.TEXTURE_2D,tx);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,bw,bh);
+    for(const [k,x] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,x);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tx,0);
+    return {ms,fb,tx,rb}});
+}
+let camY=EYE_HEIGHT,prev=0;
+function frame(t){
+  requestAnimationFrame(frame); if(gl.isContextLost())return;
+  const dt=Math.min(.1,(t-prev)/1000);prev=t;
+  // Dirección de la mirada
+  if(target){
+    const k=head.has?1-Math.exp(-dt*45):1;head.has=true;
+    head.f=norm(head.f.map((x,i)=>x+(target.f[i]-x)*k));
+    let r=head.r.map((x,i)=>x+(target.r[i]-x)*k);const q=dot(r,head.f);head.r=norm(r.map((x,i)=>x-head.f[i]*q));
+  }else{
+    const cy=Math.cos(manual.yaw),sy=Math.sin(manual.yaw),cp=Math.cos(manual.pitch),sp=Math.sin(manual.pitch);
+    head.f=[-sy*cp,sp,-cy*cp];head.r=[cy,0,-sy];head.yaw0=0;
+  }
+  if(head.recenter){ head.recenter=false; if(target)head.yaw0=Math.atan2(-head.r[2],head.r[0]) }
+  const c0=Math.cos(-head.yaw0),s0=Math.sin(-head.yaw0),turn=a=>[c0*a[0]+s0*a[2],a[1],-s0*a[0]+c0*a[2]];
+  const F=turn(head.f),R=turn(head.r),U=cross(R,F);
+  // Altura de la cámara
+  const K=manual.keys;manual.y=clamp(manual.y+((K.ArrowUp||K.w?1:0)-(K.ArrowDown||K.s?1:0))*dt*1.2,H_MIN,H_MAX);
+  camY+=(EYE_HEIGHT+clamp(tracker.h+manual.y,H_MIN,H_MAX)-camY)*(1-Math.exp(-dt*22));
+
+  const n=.05,f=260;
+  for(let i=0;i<2;i++){
+    const l=i?-LENS.inn:-LENS.out,r=i?LENS.out:LENS.inn,b=-LENS.bot,tp=LENS.top,o=(i?.5:-.5)*LENS.ipd;
+    const E=[R[0]*o,camY+R[1]*o,R[2]*o];
+    // proyección asimétrica * vista (por columnas)
+    const X=2/(r-l),Y=2/(tp-b),A=(r+l)/(r-l),C=(tp+b)/(tp-b),Z=(f+n)/(f-n),m=[];
+    for(let j=0;j<3;j++)m.push(X*R[j]-A*F[j],Y*U[j]-C*F[j],Z*F[j],F[j]);
+    const ex=dot(R,E),ey=dot(U,E),ez=dot(F,E);
+    m.push(-X*ex+A*ez,-Y*ey+C*ez,-Z*ez-2*f*n/(f-n),-ez);
+    const e=eyes[i];
+    gl.bindFramebuffer(gl.FRAMEBUFFER,e.ms);gl.viewport(0,0,bw,bh);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(skyP.p);gl.uniform4f(skyP.u.fr,l,b,r,tp);gl.uniform3fv(skyP.u.R,R);gl.uniform3fv(skyP.u.U,U);gl.uniform3fv(skyP.u.F,F);
+    gl.bindVertexArray(empty);gl.depthMask(false);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    gl.useProgram(scene.p);gl.uniformMatrix4fv(scene.u.vp,false,m);gl.uniform3fv(scene.u.eye,E);gl.bindVertexArray(vao);
+    gl.depthMask(false);gl.drawArrays(gl.TRIANGLES,0,flat);gl.depthMask(true);   // suelo y sombras primero, sin parpadeo
+    gl.drawArrays(gl.TRIANGLES,flat,count-flat);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,e.ms);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,e.fb);
+    gl.blitFramebuffer(0,0,bw,bh,0,0,bw,bh,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER,[gl.COLOR_ATTACHMENT0,gl.DEPTH_ATTACHMENT]);
+  }
+  // Imagen final curvada para los lentes
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.disable(gl.DEPTH_TEST);gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(lens.p);gl.uniform3f(lens.u.k,LENS.A,LENS.K1,LENS.K2);
+  for(let i=0;i<2;i++){
+    gl.viewport(view.x+i*view.w,view.y,view.w,view.h);gl.bindTexture(gl.TEXTURE_2D,eyes[i].tx);
+    gl.uniform2f(lens.u.ctr,i?1000-LENS.cx:LENS.cx,900-LENS.cy);
+    gl.uniform4f(lens.u.fr,i?-LENS.inn:-LENS.out,-LENS.bot,i?LENS.out:LENS.inn,LENS.top);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  }
+}
+/* ---------- Entrar ---------- */
+let lock=null;
+async function awake(){try{lock=await navigator.wakeLock.request('screen')}catch{}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('start').hidden)awake()});
+$('go').addEventListener('click',async()=>{
+  // En iPhone el permiso debe pedirse directamente desde el toque
+  const ask=[window.DeviceMotionEvent,window.DeviceOrientationEvent].map(E=>{try{return E&&E.requestPermission?E.requestPermission().catch(()=>'denied'):null}catch{return null}});
+  try{const el=document.documentElement,p=(el.requestFullscreen||el.webkitRequestFullscreen)?.call(el);await p}catch{}
+  try{await screen.orientation.lock('landscape')}catch{}
+  await Promise.all(ask);
+  if(window.claude?.use&&!gotMotion){try{
+    const p=await Promise.race([window.claude.use('permissions'),new Promise(r=>setTimeout(r,4000))]);
+    if(p)await p.request(['motion']);
+  }catch{}}
+  $('start').hidden=true;recenter();awake();
+  setTimeout(()=>{
+    if(gotOrient&&gotMotion)return;
+    if(!matchMedia('(pointer:coarse)').matches)say('Arrastra para mirar. Flechas arriba y abajo para mover la cámara.',6000);
+    else say('No llega el sensor de movimiento. Abre esta página en Chrome o Safari, fuera de la app de Claude, y permite el movimiento.',12000);
+  },2500);
+});
+if(!gl){$('go').hidden=true;say('Este navegador no tiene WebGL 2. Actualízalo para ver el campo.')}
+else{
+  init();addEventListener('resize',size);
+  cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListener('webglcontextrestored',init);
+  requestAnimationFrame(frame);
+}
+</script></body></html>
