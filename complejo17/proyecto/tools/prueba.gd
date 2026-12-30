@@ -290,14 +290,16 @@ var _pasa := 9.0             # altura a la que empezo a contar como agachado
 func desliza(m: float, seg: float) -> void: # arranca, va a velocidad constante y frena
 	var a0 := _cabeza_y; _peor = 0.0; var ar := 0.35; var v := m / (seg - ar)
 	for i in int(seg * 60) + 90:
-		var t := i / 60.0; _ay = v / ar if t < ar else (-v / ar if t >= seg - ar and t < seg else 0.0); await get_tree().process_frame
+		tiembla(i); var t := i / 60.0; _ay = v / ar if t < ar else (-v / ar if t >= seg - ar and t < seg else 0.0); await get_tree().process_frame
 		t += 1.0 / 60.0; _cabeza_y = a0 + v * (t * t / ar * 0.5 if t < ar else (t - ar * 0.5 if t < seg - ar else (seg - ar - pow(maxf(seg - t, 0.0), 2) / ar * 0.5))); _peor = maxf(_peor, absf(J.cuerpo - _cabeza_y))
+	sin_temblor()
 func desplaza(m: float, seg: float) -> void: # sube o baja la cabeza como lo hace una persona: arranca y frena suave
 	var a0 := _cabeza_y; _peor = 0.0; _pasa = 9.0; var ag := J.agachado; var n := int(seg * 60)
 	for i in n + 54:
-		var t := minf(i / float(n), 1.0); _ay = m / (seg * seg) * (60.0 * t - 180.0 * t * t + 120.0 * t * t * t) if i < n else 0.0; await get_tree().process_frame
+		tiembla(i); var t := minf(i / float(n), 1.0); _ay = m / (seg * seg) * (60.0 * t - 180.0 * t * t + 120.0 * t * t * t) if i < n else 0.0; await get_tree().process_frame
 		_cabeza_y = a0 + m * (10.0 * t * t * t - 15.0 * t * t * t * t + 6.0 * t * t * t * t * t); _peor = maxf(_peor, absf(J.cuerpo - _cabeza_y))
 		if J.agachado != ag and _pasa == 9.0: _pasa = J.cuerpo
+	sin_temblor()
 func gatillo(eje: int, v: Array) -> void:
 	for x in v: var e := InputEventJoypadMotion.new(); e.axis = eje; e.axis_value = x; Input.parse_input_event(e); await get_tree().process_frame; await get_tree().process_frame
 func boton_m(b: int) -> void:
@@ -326,6 +328,7 @@ func prueba_cuerpo() -> void:
 		await gira(Vector3.UP, 40, 0.5); await gira(Vector3.UP, -40, 0.5); await desplaza(c[0], c[1]); comp("   subir levanta", float(J.agachado), 0, 0); await espera(1.0); comp("   y queda de pie", J.cuerpo, 0, 0.12)
 	for c in [[0.6, 2.0], [0.65, 3.0], [0.7, 4.0]]:
 		await desliza(-c[0], c[1]); comp("bajar sin tirones %.2f m en %.1f s" % c, _peor, 0, 0.14); await espera(8.0); comp("   ocho segundos despues sigue ahi", J.cuerpo, -c[0], 0.12); await desliza(c[0], c[1] * 0.6); comp("   y sube", J.cuerpo, 0, 0.14); await espera(3.0)
+	_recto = true; await desplaza(-0.7, 3.0); await espera(3.0); comp("bajar recto, sin girar nada", J.cuerpo, -0.7, 0.14); await desplaza(0.7, 2.0); await espera(3.0); comp("   y subir", J.cuerpo, 0, 0.14); _recto = false
 	for i in 3: await desplaza(-0.22, 0.8); comp("por escalones, parada %d" % (i + 1), J.cuerpo, _cabeza_y, 0.10); await espera(2.0)
 	await desplaza(0.66, 1.2); await espera(3.0); comp("   y de pie otra vez", J.cuerpo, 0, 0.12)
 	for c in [[0.15, 0.4], [0.25, 0.5], [0.35, 0.7]]: await desplaza(-c[0], c[1]); comp("bajar solo %.2f m mueve la camara" % c[0], J.cuerpo, -c[0], 0.10); comp("   pero no agacha", float(J.agachado), 0, 0); await desplaza(c[0], c[1])
@@ -348,18 +351,50 @@ var _cola: Array = []
 var _ar_ult := {}
 func _camara_real() -> Dictionary:
 	if _con_ar == 0: return {}
-	var g := Basis(Vector3.UP, 2.3); _cola.append([g * _lugar + Vector3(3.1, 0.4, -7.0), Quaternion(g * _real)]); if _cola.size() > 5: _cola.pop_front() # se lee dos veces por cuadro
+	var g := Basis(Vector3.UP, 2.3); _cola.append([g * (_lugar + _deriva) + Vector3(3.1, 0.4, -7.0), Quaternion(g * _real)]); if _cola.size() > 5: _cola.pop_front() # se lee dos veces por cuadro
 	if Engine.get_process_frames() % 2 == 0 or _ar_ult.is_empty(): _ar_ult = {"ar_n": Engine.get_process_frames(), "ar_p": _cola[0][0] + Vector3(randfn(0, 0.002), randfn(0, 0.002), randfn(0, 0.002)), "ar_q": _cola[0][1]}
 	return _ar_ult.merged({"ar": _con_ar})
+var _tem := 0.0
+var _recto := false
+func tiembla(i: int) -> void:
+	if _recto: return
+	_real = (_real * Basis(Vector3(1, 0.4, 0.2).normalized(), -_tem)).orthonormalized(); _tem = 0.012 * sin(i * 0.17); _real = (_real * Basis(Vector3(1, 0.4, 0.2).normalized(), _tem)).orthonormalized()
+	_giro_t = Vector3(1, 0.4, 0.2).normalized() * 0.012 * 0.17 * 60.0 * cos(i * 0.17)
+func sin_temblor() -> void: _real = (_real * Basis(Vector3(1, 0.4, 0.2).normalized(), -_tem)).orthonormalized(); _tem = 0.0; _giro_t = Vector3.ZERO
+var _giro_t := Vector3.ZERO
+var _deriva := Vector3.ZERO  # error de ARCore: se mueve su medida sin moverse el movil
+func prueba_sola() -> void: # nada de esto mueve el movil de altura: la camara no puede bajar
+	J.coloca(Vector3(0, 0.05, -4), Vector2(0.3, 0)); Ajustes.v.balanceo = 0.0; _ay = 0.0; _error = 0.0; _lugar = Vector3.ZERO; _deriva = Vector3.ZERO
+	for con in [3, 0]:
+		_con_ar = con; P.vr.calibra(); await espera(5.6); var n := "con camara" if con else "sin camara"; var h0 := alto_cam()
+		var mide := func(seg: float) -> float:
+			var w := 0.0; for i in int(seg * 60): await get_tree().process_frame; w = maxf(w, absf(alto_cam() - h0))
+			return w
+		comp(n + ": quieto 20 s", await mide.call(20.0), 0, 0.02)
+		_error = 0.15; comp(n + ": cambia el error del sensor", await mide.call(12.0), 0, 0.05); _error = 0.0; await mide.call(3.0); h0 = alto_cam()
+		if con:
+			for i in 300: _deriva.y -= 0.001; await get_tree().process_frame
+			comp(n + ": ARCore se va 30 cm estando quieto", alto_cam() - h0, 0, 0.02); _deriva.y -= 0.2; comp(n + ": ARCore salta 20 cm", await mide.call(1.0), 0, 0.02)
+			gira(Vector3.UP, 60, 1.0); await espera(0.5); _deriva.y -= 0.2; await espera(1.5); comp(n + ": salta 20 cm girando la cabeza", alto_cam() - h0, 0, 0.04); await gira(Vector3.UP, -60, 1.0); h0 = alto_cam()
+			for k in 3: _con_ar = 4; comp(n + ": se tapa estando quieto", await mide.call(8.0), 0, 0.03); _deriva.y -= 0.15; _con_ar = 3; comp(n + ": vuelve con otra medida", await mide.call(2.0), 0, 0.03)
+			_con_ar = 4; await gira(Vector3.RIGHT, -50, 0.8); comp(n + ": tapada y mirando abajo", await mide.call(8.0), 0, 0.12); await gira(Vector3.RIGHT, 50, 0.8); _con_ar = 3; await espera(1.0)
+		else:
+			_error = 0.5
+			var peor := 0.0; var queda := 0.0
+			for i in 14: await gira([Vector3.UP, Vector3.RIGHT][i % 2], [50, -40, -50, 40][i % 4], randf_range(0.4, 1.2)); peor = maxf(peor, await mide.call(randf_range(0.5, 3.0))); await espera(1.0); queda = maxf(queda, absf(alto_cam() - h0))
+			comp(n + ": mirar alrededor con un sensor muy malo, lo peor un instante", peor, 0, 0.3); comp("   al parar queda en su sitio", queda, 0, 0.06); comp("   sin agacharse", float(J.agachado), 0, 0)
+	_error = 0.0; _con_ar = 0; _deriva = Vector3.ZERO; Ajustes.v.balanceo = 1.0; await espera(1.0)
 func lleva(a: Vector3, seg: float) -> void: # mueve el movil hasta ese punto; mide lo peor que se separa la camara
 	var de := _lugar; _peor = 0.0; var n := maxi(int(seg * 60), 1)
-	for i in n: _lugar = de.lerp(a, smoothstep(0.0, 1.0, (i + 1.0) / n)); await get_tree().process_frame; _peor = maxf(_peor, absf(alto_cam() - 1.75 - _lugar.y))
+	for i in n: tiembla(i); _ay = (a.y - de.y) * (6.0 - 12.0 * (i + 0.5) / n) / (seg * seg); _lugar = de.lerp(a, smoothstep(0.0, 1.0, (i + 1.0) / n)); await get_tree().process_frame; _peor = maxf(_peor, absf(alto_cam() - 1.75 - _lugar.y))
+	_ay = 0.0; sin_temblor()
 func alto_cam() -> float: return J.cam.global_position.y - J.global_position.y
 func prueba_camara() -> void:
 	J.coloca(Vector3(0, 0.05, -4), Vector2(0.3, 0)); _ay = 0.0; _lugar = Vector3.ZERO; _con_ar = 3; Ajustes.v.balanceo = 0.0; P.vr.calibra(); await espera(5.6); comp("de pie, la camara a 1.75 m", alto_cam(), 1.75, 0.01)
 	for c in [[-0.3, 0.6], [-0.75, 0.6], [-0.75, 2.0], [-0.9, 5.0], [-1.1, 10.0]]:
 		await lleva(Vector3(0, c[0], 0), c[1]); comp("bajar a %.2f m en %.1f s: lo peor" % [1.75 + c[0], c[1]], _peor, 0, 0.07); await espera(0.3); comp("   se para donde el movil", alto_cam(), 1.75 + c[0], 0.012); comp("   agachado", float(J.agachado), float(c[0] < -0.45), 0)
 		await espera(12.0); comp("   doce segundos despues", alto_cam(), 1.75 + c[0], 0.012); await lleva(Vector3.ZERO, c[1]); await espera(0.3); comp("   y de pie", alto_cam(), 1.75, 0.012); comp("   sin agachar", float(J.agachado), 0, 0)
+	_recto = true; await lleva(Vector3(0, -0.7, 0), 3.0); await espera(1.2); comp("bajar recto, sin girar nada", alto_cam(), 1.05, 0.03); await lleva(Vector3.ZERO, 3.0); await espera(1.2); comp("   y subir", alto_cam(), 1.75, 0.03); _recto = false
 	await lleva(Vector3(0, -0.75, 0), 1.0); await espera(0.3); await boton_m(JOY_BUTTON_B); await espera(1.0); comp("B no la separa del movil", alto_cam(), 1.0, 0.012); await lleva(Vector3.ZERO, 1.0); await espera(0.5)
 	await boton_m(JOY_BUTTON_B); await espera(0.8); comp("B de pie tambien agacha", alto_cam(), 0.9, 0.02); await boton_m(JOY_BUTTON_B); await espera(0.8); comp("   y levanta", alto_cam(), 1.75, 0.012)
 	# asomarse: hacia donde mira el movil, sea cual sea el norte de cada sensor
@@ -377,7 +412,7 @@ func prueba_camara() -> void:
 	await lleva(Vector3.ZERO, 1.0); await espera(0.5); _con_ar = 0; Ajustes.v.balanceo = 1.0; await espera(1.0)
 func _sensor() -> Dictionary:
 	var r := func(): return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * _ruido
-	return {"giro": _giro + r.call() + Vector3.ONE * 0.0001, "abajo": _real.inverse() * Vector3(0, -9.81, 0) + r.call() * 8.0, "sube": _real.inverse() * Vector3(0, -9.93 - _ay - _error * _real.z.y, 0) + r.call() * 12.0}.merged(_camara_real())
+	return {"giro": _giro + _giro_t + r.call() + Vector3.ONE * 0.0001, "abajo": _real.inverse() * Vector3(0, -9.81, 0) + r.call() * 8.0, "sube": _real.inverse() * Vector3(0, -9.93 - _ay - _error * _real.z.y - (randf_range(-0.4, 0.4) if _giro.length() > 0.1 else 0.0), 0) + r.call() * 12.0}.merged(_camara_real())
 func gira(eje: Vector3, grados: float, seg: float) -> void: # eje del telefono, como lo daria el giroscopio
 	_giro = eje * deg_to_rad(grados) / seg
 	for i in int(seg * 60): _real = (_real * Basis(eje, deg_to_rad(grados) / seg / 60.0)).orthonormalized(); await get_tree().process_frame
@@ -400,8 +435,8 @@ func prueba_vr() -> void:
 		for z in [1.0, 10.0, 1000.0]: var q := J.cam.global_transform * Vector3(0, 0, -z); var dx := (a.unproject_position(q).x - a.unproject_position(a.global_transform * Vector3(0, 0, -z)).x - b.unproject_position(q).x + b.unproject_position(b.global_transform * Vector3(0, 0, -z)).x) / V._sv[0].size.x; comp("   desfase a %d m (%% del ancho)" % z, dx * 100, d * 0.001 / z / tot * 100, 0.02)
 	var L: TextureRect = V._ojo[0]; var R: TextureRect = V._ojo[1]; var w := P.ui.raiz.size.x; comp("mismo ancho", L.size.x, R.size.x, 0.01); comp("mismo alto", L.size.y, R.size.y, 0.01); comp("izquierda empieza en el borde", L.position.x, 0, 0.01); comp("se tocan en el centro", L.position.x + L.size.x, w * 0.5, 0.01); comp("lentes simetricas", V._tex[0].position.x + V._d / 2, w - V._tex[1].position.x - V._d / 2, 0.01)
 	Ajustes.pon("vr_ipd", 63.0); await foto("vr_2pasillo"); await gira(Vector3.BACK, 20, 0.4); await foto("vr_3ladeada"); await gira(Vector3.BACK, -20, 0.4)
-	await prueba_camara()
-	await prueba_cuerpo()
+	if OS.get_environment("PARTE") != "2": await prueba_sola(); await prueba_camara()
+	if OS.get_environment("PARTE") != "1": await prueba_cuerpo()
 	J.coloca(Vector3(11.6, 0.05, 9.4), Vector2(-1.2, 0)); await espera(0.6); comp("respeta los giros del propio juego", rad_to_deg(J.guinada), rad_to_deg(-1.2), 1.0); await foto("vr_4oficina"); P.ui.subtitulo("Se ruega a las familias que permanezcan en…", 9); J.coloca(Vector3(0.4, 0.05, 40), Vector2(0, 0)); await espera(0.6); await foto("vr_5fuera")
 	P.pausa(); P.ui._pest = 4; P.ui.abre_ajustes(P.ui.abre_pausa); await foto("vr_6menu"); P.ui._pest = 2; P.ui.abre_ajustes(P.ui.abre_pausa); await gatillo(JOY_AXIS_TRIGGER_LEFT, [1.0, 0.0]); for n in P.ui.menu.find_children("*", "ScrollContainer", true, false): n.scroll_vertical = 9999
 	await foto("vr_8mando"); P.reanuda(); await espera(0.2)

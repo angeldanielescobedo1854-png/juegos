@@ -62,6 +62,12 @@ var _calma_r := Vector2.ZERO
 var _pose := Vector3.UP
 var _vista_y := 0.0
 var _por_cuerpo := false
+var _q_ant := Quaternion.IDENTITY
+var _gira := 0.0            # lo que gira el movil, rad/s
+var _inclino := 0.0         # cuanto se ha inclinado hace poco: entonces cambia el error del acelerometro
+var _empuja := 0.0          # segundos que lleva notando un empuje: moverse no dura mucho en un sentido, el error del sensor si
+var _pose_q := Vector3.UP   # como estaba inclinado la ultima vez que estuvo quieto
+var _inmovil := 0.0         # segundos que lleva sin moverse: ni gira ni se sacude. Asi la camara no se mueve, diga lo que diga la cuenta
 # posicion real del movil, seguida con su camara (ARCore, solo Android). Mientras la hay, manda sobre el calculo de arriba
 const SUELTA := 0.6         # hasta donde se aparta la cabeza del cuerpo; mas alla, el centro se arrastra
 var _ar: Object
@@ -73,6 +79,10 @@ var _ar_t := 0.0
 var _ar_giro := 0.0         # giro entre su norte y el del giroscopio
 var _ar_ancla := Vector3.ZERO # donde esta el movil al estar de pie en el sitio
 var _ar_lista := false      # hay ancla
+var _ar_fijo := false       # parada: se queda en _ar_fija, la media de las ultimas medidas
+var _ar_fija := Vector3.ZERO
+var _ar_n_media := 0
+var _ar_quieta := false     # no se ha movido desde que la camara dejo de seguirlo
 var _ar_y := 0.0
 var _ar_xz := Vector3.ZERO
 
@@ -155,6 +165,12 @@ func _altura(dt: float) -> void:
 	for u in _ult: _var += (u.x - _med) * (u.x - _med) / _ult.size()
 	var sd := sqrt(_var)
 	if _peso_t < 1.0: _temblor = lerpf(_temblor, sd, 0.05); _pose = pose; return
+	var dq := _q_ant.inverse() * _q; _q_ant = _q; _gira += (2.0 * Vector3(dq.x, dq.y, dq.z).length() / dt - _gira) * (1.0 - exp(-dt / 0.15))
+	var empuje := absf((_med - _peso) * _signo - _x.z) # un empuje sostenido sin haberlo inclinado es que se mueve, aunque no gire nada
+	_empuja = _empuja + dt if empuje >= 0.08 else 0.0
+	_inmovil = _inmovil + dt if _gira < 0.04 and sd < clampf(2.5 * _temblor, 0.06, 0.15) and (empuje < 0.08 or _pose_q.distance_to(pose) > 0.1 or _empuja > 3.0) else 0.0
+	if _inmovil > 0.6: _pose_q = pose
+	_inclino = _inclino * exp(-dt / 1.5) + (pose - _pose).length()
 	# prediccion
 	var a := (_sube - _peso) * _signo - _x.z; var f := Basis(Vector3(1, 0, 0), Vector3(dt, 1, 0), Vector3(-dt * dt * 0.5, -dt, 1))
 	_x.x += _x.y * dt + a * dt * dt * 0.5; _x.y += a * dt; _p = f * _p * f.transposed()
@@ -166,26 +182,30 @@ func _altura(dt: float) -> void:
 	if suave and _calma_t == 0.0: _calma_y = _x.x; _calma_r = Vector2(_med, _med)
 	_calma_t = _calma_t + dt if suave else 0.0
 	if _calma_t > 4.0 and absf(_x.y) > 0.05: _rebobina(media) # tanto rato sin un solo tiron: estaba quieto y el error era del sensor
-	if suave and _x.y * _x.y < maxf(1.44 * (_p.y.y + 0.000625), 0.0064) and media * media < maxf(9.0 * (_p.z.z + 0.0004), 0.0064):
+	if _inmovil > (0.1 if _inclino > 0.25 else 0.35): # quieto de verdad: todo lo que mida de mas es error del sensor
+		var m := minf(dt / 0.1, 1.0); _corrige(2, media, 0.0016 / m); _corrige(1, -_x.y, 0.0001 / m) # corrige tambien la altura que ese error haya movido
+		if _inmovil > 0.8: _x.y = 0.0; _p = Basis.from_scale(Vector3(_p.x.x, 0.0004, _p.z.z))
+		_quieto += dt; _calma_t = 0.0
+	elif suave and _x.y * _x.y < maxf(1.44 * (_p.y.y + 0.000625), 0.0064) and media * media < maxf(9.0 * (_p.z.z + 0.0004), 0.0064):
 		_quieto += dt
 		if _quieto > 0.15:
-			var m := minf(dt / 0.1, 1.0); _corrige(1, -_x.y, 0.000625 / m); _corrige(2, media, 0.0016 / m); _temblor = lerpf(_temblor, sd, minf(dt * 0.5, 1.0))
+			var m := minf(dt / 0.1, 1.0); _corrige(1, -_x.y, 0.000625 / m); _corrige(2, media, (0.0016 if _gira < 0.04 or _inclino > 0.25 else 0.016) / m) # si la cabeza se mueve puede ser el principio de una bajada lenta; _temblor = lerpf(_temblor, sd, minf(dt * 0.5, 1.0))
 	else: _quieto = 0.0
 	if _quieto > 1.5 and absf(_x.x) < 0.15: _x.x = move_toward(_x.x, 0.0, dt * 0.04) # de pie y quieto: limpia los restos poco a poco
 	if _quieto > 0.6 and _x.x > 0.25: _x.x = 0.0 # nadie se queda tan alto: esa es la altura de estar de pie
 	if _x.x > 1.2 or _x.x < -1.6: _rebobina(media)
 	if _cuenta > 0.0: _de_pie()
-	_vista_y += (clampf(_x.x, -1.4, 0.3) - _vista_y) * (1.0 - exp(-dt / 0.05)); j.sigue_cuerpo = true
+	_vista_y += (clampf(_x.x, -1.4, 0.3) - _vista_y) * (1.0 - exp(-dt / lerpf(0.05, 0.14, smoothstep(0.2, 0.5, _inclino)))); j.sigue_cuerpo = true # recien inclinado la cuenta es menos de fiar
 
 ## lleva la cabeza del juego a donde esta el movil: con la camara si se puede, y si no con lo que calcula _altura()
 func _situa(dt: float) -> void:
 	var j := P.jugador; var sigue := ar_estado == 3 and _ar_lista
 	if sigue:
-		var q := _ar_p + _ar_v * minf(_ar_t + 0.03, 0.08) - _ar_ancla; if _cuenta > 0.0: q = Vector3.ZERO
+		var q := _ar_fija if _ar_fijo else _ar_p + _ar_v * minf(_ar_t + 0.03, 0.08) - _ar_ancla; if _cuenta > 0.0: q = Vector3.ZERO
 		var k := 1.0 - exp(-dt / 0.03); _ar_y += (q.y - _ar_y) * k
 		var h := Vector3(q.x, 0, q.z); if h.length() > SUELTA: _ar_ancla += h - h.limit_length(SUELTA); h = h.limit_length(SUELTA)
 		_ar_xz += (h - _ar_xz) * k; j.asoma = Basis(Vector3.UP, _ar_giro + _desvio) * _ar_xz
-		_x = Vector3(_ar_y, 0.0, _x.z); _p = Basis.from_scale(Vector3(0.0001, 0.001, maxf(_p.z.z, 0.0025))); _calma_t = 0.0; _quieto = 0.0; _vista_y = _ar_y # si la camara se pierde, sigue desde aqui
+		_x = Vector3(_ar_y, _ar_v.y, _x.z); _p = Basis.from_scale(Vector3(0.0001, 0.0004, maxf(_p.z.z, 0.0001))); _calma_t = 0.0; _vista_y = _ar_y # si la camara se pierde, sigue desde aqui
 	else: j.asoma = j.asoma.lerp(Vector3.ZERO, 1.0 - exp(-dt * 2.0))
 	if _por_cuerpo and not j.agacha_tactil: # se levanto con el boton
 		_por_cuerpo = false; if not sigue: _de_pie() # sin camara, vuelve a contar desde aqui
@@ -209,6 +229,9 @@ func _ar_lee(dt: float) -> void:
 		ar_estado = int(m[0]); n = int(m[1]); pos = Vector3(m[2], m[3], m[4]); giro = Quaternion(m[5], m[6], m[7], m[8]).normalized()
 	if ar_estado != antes: estado_cambiado.emit()
 	_ar_t += dt
+	if antes == 3 and ar_estado != 3: _ar_quieta = true
+	if _inmovil < 0.8: _ar_quieta = false; _ar_fijo = false
+	if _inmovil < 0.35 or _cuenta > 0.0: _ar_n_media = 0; _ar_fija = Vector3.ZERO; _ar_fijo = false
 	if ar_estado != 3: _ar_v = Vector3.ZERO; return
 	if n == _ar_n: return
 	# los dos sistemas tienen el mismo arriba; hacia donde mira el movil en cada uno dice cuanto estan girados
@@ -217,8 +240,15 @@ func _ar_lee(dt: float) -> void:
 		var g := b.signed_angle_to(a, Vector3.UP); _ar_giro = lerp_angle(_ar_giro, g, 0.05) if _ar_lista else g
 	var salto := pos - _ar_p
 	if not _ar_lista or _cuenta > 0.0: _ar_ancla = pos - Vector3(0, 0.0 if _cuenta > 0.0 else _vista_y, 0); _ar_y = pos.y - _ar_ancla.y; _ar_xz = Vector3.ZERO; _ar_lista = true; _ar_v = Vector3.ZERO
-	elif antes == 3 and _ar_t < 0.2 and salto.length() > 0.35: _ar_ancla += salto; _ar_v = Vector3.ZERO # se ha resituado: no es un movimiento
-	elif antes == 3 and _ar_n >= 0: _ar_v = _ar_v.lerp((salto / maxf(_ar_t, 0.01)).limit_length(4.0), 0.6)
+	elif _inmovil > 0.8 and (antes == 3 or _ar_quieta): # el movil no se mueve: si la medida cambia es ARCore corrigiendose
+		if not _ar_fijo and _ar_n_media == 0: _ar_fija = Vector3(_ar_xz.x, _ar_y, _ar_xz.z)
+		_ar_fijo = true
+		var nueva := pos - _ar_fija; _ar_ancla = nueva if nueva.distance_to(_ar_ancla) > 0.03 else _ar_ancla.lerp(nueva, 0.1); _ar_v = Vector3.ZERO
+	elif antes == 3 and _ar_n >= 0:
+		var vel := salto / maxf(_ar_t, 0.01)
+		if salto.length() > 0.05 and (vel - _ar_v).length() > 2.0: _ar_ancla += salto - _ar_v * _ar_t # nadie se mueve asi de golpe: se ha resituado
+		else: _ar_v = _ar_v.lerp(vel, 0.6)
+	if _inmovil > 0.35 and _inmovil <= 0.8 and antes == 3 and _cuenta <= 0.0: _ar_n_media += 1; _ar_fija += (pos - _ar_ancla - _ar_fija) / _ar_n_media
 	_ar_n = n; _ar_p = pos; _ar_t = 0.0
 
 func texto_posicion() -> String:
