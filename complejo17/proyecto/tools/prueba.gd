@@ -1,0 +1,228 @@
+extends Node
+## Recorrido automatico: juega de principio a fin andando, abriendo puertas y usando objetos como lo haria una persona.
+## godot --headless --fixed-fps 60 res://tools/prueba.tscn -- [a|b] [semilla]
+var P: Principal
+var J: Jugador
+var M: Mundo
+var fallo := false
+const C := 0.22
+var veto := {}
+var sin_vista := false
+var celdas := 0
+func _ready() -> void:
+	OS.set_environment("C17_PRUEBA", "1"); var a := OS.get_cmdline_user_args(); var modo := a[0] if a.size() else "a"; seed(int(a[1]) if a.size() > 1 else 7); process_mode = Node.PROCESS_MODE_ALWAYS
+	P = Principal.new(); add_child(P); while P.estado != Principal.TITULO: await get_tree().process_frame
+	J = P.jugador; M = P.mundo; P.nueva(); while not P.jugando(): await get_tree().physics_frame
+	await espera(9.0); print("inicio ", J.global_position)
+	match modo:
+		"s":
+			for k in ["archivo"]: M.puertas[k].bloqueada = false
+			var ln := a[2].split_floats(","); for i in 24: var q := Vector3(ln[0], ln[1], ln[2]).lerp(Vector3(ln[3], ln[4], ln[5]), i / 23.0); var y := _alt(q.x, q.z, q.y); var s := CapsuleShape3D.new(); s.radius = 0.27; s.height = 1.3; var pq := PhysicsShapeQueryParameters3D.new(); pq.shape = s; pq.collision_mask = 1; pq.exclude = [J.get_rid()]; pq.transform.origin = Vector3(q.x, y + 1.02, q.z); print(q, " y ", y, " ", _libre(q.x, q.z, y), " ", M.get_world_3d().direct_space_state.intersect_shape(pq, 8).map(func(h): return [h.collider.name, h.collider.get_parent().name, h.collider.get_meta_list()]))
+		"a", "b": await camino(modo)
+		"p": puertas_libres()
+		"g": await guardado()
+	var c := {}; for k in P.director.log: c[k] = c.get(k, 0) + 1
+	print("sucesos ", c); print("tiempo de juego ", int(Partida.tiempo), " s"); print("FALLO" if fallo else "OK"); get_tree().quit(1 if fallo else 0)
+
+func espera(t: float) -> void: for i in int(t * 60): await get_tree().physics_frame
+func mal(t: String) -> void: if not fallo: print("!! ", t, " | rayo ", _rayo(), " en ", J.global_position, " sala ", M.sala_j); fallo = true
+
+func _rayo() -> String:
+	var a := J.cam.global_position; var h := M.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, a - J.cam.global_basis.z * 3.0, 3, [J.get_rid()])); return "nada" if h.is_empty() else "%s/%s a %.2f %s" % [h.collider.get_parent().name, h.collider.name, a.distance_to(h.position), h.collider.get_meta_list()]
+func camino(modo: String) -> void:
+	var pasos := ["linterna"]
+	if modo == "b": pasos += ["dib1", "visitas", "n_pasillo", "dib2", "oso", "cinta_2", "n_gemelos", "dib4", "llave_9", "!h9", "n_carta"]
+	pasos += ["llave_oficina", "llave_recreo", "n_fusible", "panel?"]
+	if modo == "b": pasos += ["cinta_1", "dib3"]
+	pasos += ["botones#0", "botones#1", "botones#2", "botones#3", "fusible", "panel"]
+	if modo == "b": pasos += ["dib7", "cinta_3", "n_dieta", "@A4", "n_uno"]
+	pasos += ["n_ficha", "teclado", "llave_tecnica"]
+	if modo == "b": pasos += ["dib5", "foto_v"]
+	pasos += ["valvula", "br_1", "br_2", "br_3", "br_4", "n_valvula", "br_0", "arranque"]
+	if modo == "b": pasos += ["cinta_4", "dib6"]
+	pasos += ["ascensor_b1", "^sube", "@F0", "@F1"]
+	if modo == "b": pasos += ["corcho", "@F4", "visitas2"]
+	pasos += ["micro", "^recuento", "^salir", "^verja"]
+	var a := OS.get_cmdline_user_args(); var desde := pasos.find(a[2]) if a.size() > 2 else -1
+	for i in maxi(desde, 0): # lo anterior se resuelve sin andar
+		var p: String = pasos[i]
+		if p[0] in "@!^" or p.ends_with("?"): continue
+		var q := p.split("#"); var o: Interactivo = M.objetos[q[0]]; J.global_position = o.global_position + Vector3(0, 0.1, 0) + o.global_basis.z.normalized() * 0.8
+		if q[0] == "teclado": Partida.marca("codigo"); M.puertas.archivo.bloqueada = false
+		else: o.usar(J, int(q[1]) if q.size() > 1 else -1)
+		await espera(0.3); if P.ui.nombre != "": P.cierra_doc()
+		if q[0] in ["panel", "arranque"]: await espera(18.0)
+		if q[0] == "valvula": await espera(3.0)
+	if desde > 0:
+		var o0 := J.global_position; var y0: float = Plano.salas[M.sala_de(o0)].y; var hecho := false
+		for rr in range(1, 14):
+			for a2 in 12:
+				var q0 := Vector3(o0.x + cos(a2 * TAU / 12) * rr * 0.2, y0 + 0.05, o0.z + sin(a2 * TAU / 12) * rr * 0.2)
+				if not hecho and M.sala_de(q0 + Vector3.UP) == M.sala_de(o0) and absf(_alt(q0.x, q0.z, y0) - y0) < 0.05 and _libre(q0.x, q0.z, y0) == 1:
+					ruta(q0, Vector3(300, y0, 0), 0.123); if celdas >= 400: J.global_position = q0; hecho = true
+	print("   archivo bloqueada ", M.puertas.archivo.bloqueada, " energia ", Partida.energia)
+	if desde > 0: var id: String = M.sala_de(J.global_position); J.coloca(J.global_position + Vector3(0, 0.1, 0), Vector2.ZERO); print("salto a ", id); await espera(0.5); pasos = pasos.slice(desde)
+	for p in pasos:
+		if fallo: return
+		await hace(p)
+
+func hace(p: String) -> void:
+	print("[%4d s] %s" % [int(Partida.tiempo), p])
+	match p[0]:
+		"@": await ve(M.centro(p.substr(1)) - Vector3(0, 1.2, 0), 1.6); if M.sala_j != p.substr(1): mal("no llega a " + p)
+		"!": var pp: Puerta = M.puertas[p.substr(1)]; await ve(pp.global_position + Vector3.UP, 1.3); await puerta(M.puertas[p.substr(1)])
+		"^":
+			match p:
+				"^sube":
+					for v in 5:
+						if M.puertas.ascensor1.ang < 0.9 or absf(M.ascensor.y + 5.4) > 0.05: print("   cabina ", M.ascensor.y, " ", M.ascensor.moviendo); M.objetos.ascensor_b1.usar(J); await espera(9.0)
+					await recto(Vector3(5.5, -5.4, -1.5)); if not M.ascensor.dentro: mal("no entra al ascensor"); return
+					var b: Vector3 = M.ascensor.cab.global_position + Vector3(1.22, 1.38, 0.55); await mira(b); if J.objetivo != M.ascensor: mal("no ve el boton")
+					J.interactua(); await espera(30.0); if absf(J.global_position.y) > 0.3: mal("el ascensor no sube"); return
+					await recto(Vector3(5.5, 0, 1.4))
+				"^recuento": await espera(34.0); if not Partida.m("recuento"): mal("sin recuento"); return
+				"^salir":
+					await ve(Vector3(21, 0, -23.4), 0.5); await puerta(M.puertas.f_salida); await recto(Vector3(21, 0, -21.2)); await espera(6.0); if not Partida.m("afuera"): mal("no sale")
+				"^verja": await ve(Vector3(0, 0, 51.0), 0.6); await recto(Vector3(0, 0, 53.4)); await espera(1.0); if P.estado != Principal.FINAL: mal("sin final"); return
+						  
+				_: pass
+			if p == "^verja": await espera(60.0); print("finales ", Partida.memoria.finales, " titulo ", P.estado == Principal.TITULO); if P.estado != Principal.TITULO: mal("no vuelve al titulo")
+		_:
+			var q := p.trim_suffix("?").split("#"); var o: Interactivo = M.objetos[q[0]]; var pt := o.global_position; if o.d.tipo in ["palanca", "micro"]: pt.y += 0.9
+			if q.size() > 1: pt = o._partes[int(q[1])].global_position
+			if o.d.get("pared", false): var q3 := pt + o.global_basis.z.normalized() * 0.85; await ve(Vector3(q3.x, Plano.salas[o.d.sala].y, q3.z), 0.35, o, true)
+			else: await ve(pt, 1.35, o)
+			await mira(pt)
+			if J.objetivo != o: await acerca(o, pt)
+			if J.objetivo != o or q.size() > 1 and J.objetivo_sub != int(q[1]): mal("no alcanza %s (ve %s)" % [p, J.objetivo]); return
+			J.interactua(); await espera(0.5)
+			if q[0] == "teclado":
+				for k in "1411": P.ui.menu.get_meta("pulsa").call(k)
+				await espera(1.0); if not Partida.m("codigo"): mal("codigo")
+			if P.ui.nombre == "doc": P.cierra_doc()
+			if P.ui.nombre != "": mal("menu abierto " + P.ui.nombre)
+			if o.d.tipo == "coger" and not Partida.m("cogido_" + q[0]): mal("no coge " + p)
+			if q[0] == "arranque": await espera(8.0); if Partida.energia != 2: mal("sin energia 2")
+			if q[0] == "panel" and p == "panel": await espera(5.0); if Partida.energia != 1: mal("sin energia 1")
+			if q[0] == "valvula": await espera(3.0)
+
+func mira(p: Vector3) -> void:
+	for i in 40:
+		var d := p - J.cam.global_position; J.guinada = lerp_angle(J.guinada, atan2(-d.x, -d.z), 0.25); J.cabeceo = lerpf(J.cabeceo, atan2(d.y, Vector2(d.x, d.z).length()), 0.25); await get_tree().physics_frame
+	await get_tree().process_frame; await get_tree().process_frame
+func acerca(o: Interactivo, pt: Vector3) -> void:
+	if fallo: return
+	for a in 10:
+		var q := pt + Vector3(cos(a * TAU / 10), 0, sin(a * TAU / 10)) * 0.95; await ve(Vector3(q.x, J.global_position.y, q.z), 0.3, null, true); await mira(pt)
+		if J.objetivo == o: return
+	J.agacha_tactil = true; await espera(0.7); await mira(pt); J.agacha_tactil = false
+
+func recto(p: Vector3) -> bool:
+	var t := 0.0; var ant := J.global_position; var par := 0.0
+	while Vector2(p.x - J.global_position.x, p.z - J.global_position.z).length() > 0.14:
+		var d := p - J.global_position; J.guinada = lerp_angle(J.guinada, atan2(-d.x, -d.z), 0.3); J.cabeceo = lerpf(J.cabeceo, 0.0, 0.1); J.mov_tactil = Vector2(0, -1) if absf(wrapf(atan2(-d.x, -d.z) - J.guinada, -PI, PI)) < 0.5 else Vector2(0, -0.2)
+		await get_tree().physics_frame; t += 1.0 / 60; par = par + 1.0 / 60 if J.global_position.distance_to(ant) < 0.004 else 0.0; ant = J.global_position
+		if par > 0.7 or t > 12: J.mov_tactil = Vector2.ZERO; return false
+		if not P.jugando(): break
+	J.mov_tactil = Vector2.ZERO; return true
+
+func puerta(p: Puerta) -> void:
+	if p.meta > 0.8 and p.ang > 0.6 or p.fija: return
+	await mira(p.to_global(Vector3(p.h.w * (0.0 if p.hojas.size() < 2 else 0.25), 1.1, 0)))
+	if p.meta < 0.5 or p.meta < 0.99:
+		if J.objetivo != p: await mira(p.to_global(Vector3(p.h.w * -0.2, 1.1, 0)))
+		if J.objetivo == p: J.interactua(); await espera(0.1); if p.meta < 0.5 and not p.bloqueada: await espera(1.2); J.interactua()
+	if p.bloqueada: mal("puerta cerrada " + p.id); return
+	await espera(1.4); print("   puerta ", p.id, " ", p.ang)
+
+# A* por celdas, comprobando la capsula contra las colisiones reales
+func _alt(x: float, z: float, y: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, y + 0.9, z), Vector3(x, y - 0.9, z), 1, [J.get_rid()]); var h := M.get_world_3d().direct_space_state.intersect_ray(q); return h.position.y if not h.is_empty() else -99.0
+func _libre(x: float, z: float, y: float) -> int: # 0 no, 1 si, 2 puerta
+	var s := CapsuleShape3D.new(); s.radius = 0.27; s.height = 1.3; var q := PhysicsShapeQueryParameters3D.new(); q.shape = s; q.collision_mask = 1; q.exclude = [J.get_rid()]; q.transform.origin = Vector3(x, y + 1.02, z); var r := 1
+	for h in M.get_world_3d().direct_space_state.intersect_shape(q, 8):
+		if h.collider is AnimatableBody3D and h.collider.has_meta("obj"):
+			var p: Puerta = h.collider.get_meta("obj"); if p.bloqueada and not (p.h.llave.begins_with("llave_") and Partida.tiene(p.h.llave)): return 0
+		elif h.collider is AnimatableBody3D: return 0
+		else: return 0
+		r = 2
+	if r == 1:
+		if veto.has(Vector2i(roundi(x / C), roundi(z / C))): return 0
+		s.height = 1.5; q.transform.origin.y = y + 0.86
+		if not M.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty(): r = 3
+	return r
+func ruta(a: Vector3, b: Vector3, cerca: float) -> Array:
+	var ab := {}; var ini := Vector3i(roundi(a.x / C), roundi(a.y * 10), roundi(a.z / C)); var g := {ini: 0.0}; var de := {}; var mont := [[0.0, ini]]; var alt := {ini: a.y}; var n := 0; var cel := {}; var mejor := 1e9; var mp := a
+	while mont.size() and n < (500 if cerca == 0.123 else 90000):
+		var e: Array = _saca(mont); var u: Vector3i = e[1]; if ab.has(u): continue
+		ab[u] = 1; n += 1; var p := Vector3(u.x * C, alt[u], u.z * C)
+		if p.distance_to(b) < mejor: mejor = p.distance_to(b); mp = p
+		if Vector2(p.x - b.x, p.z - b.z).length() < cerca and absf(p.y - b.y) < 1.9 and (cerca < 0.7 or sin_vista or _vista(p, b)):
+			var r := [p]; while de.has(u): u = de[u]; r.push_front(Vector3(u.x * C, alt[u], u.z * C))
+			return r
+		for d in [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]:
+			var x: float = (u.x + d[0]) * C; var z: float = (u.z + d[1]) * C; var k2 := Vector3i(u.x + d[0], roundi(p.y * 2.0), u.z + d[1]); var v: Array
+			if cel.has(k2): v = cel[k2]
+			else: var y := _alt(x, z, p.y); v = [y, 0 if y < -50 or absf(y - p.y) > 0.42 else _libre(x, z, y)]; cel[k2] = v
+			if v[1] == 0: continue
+			var w := Vector3i(u.x + d[0], roundi(v[0] * 10), u.z + d[1]); var ng: float = g[u] + (1.0 if d[0] == 0 or d[1] == 0 else 1.42) + [0.0, 0.0, 1.5, 4.0][v[1]]
+			if not g.has(w) or ng < g[w] - 0.001: g[w] = ng; de[w] = u; alt[w] = v[0]; _mete(mont, [ng + Vector2(x - b.x, z - b.z).length() / C + absf(v[0] - b.y) * 4.0, w])
+	celdas = n; if n < 400 or cerca == 0.123: return []
+	print("   lo mas cerca ", mp, " celdas ", n); return []
+func _vista(p: Vector3, b: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 1.55, 0), b, 1, [J.get_rid()]); var h := M.get_world_3d().direct_space_state.intersect_ray(q); return h.is_empty() or h.position.distance_to(b) < 0.16
+func _mete(h: Array, e: Array) -> void:
+	h.append(e); var i := h.size() - 1
+	while i > 0:
+		var p := (i - 1) >> 1
+		if h[p][0] <= h[i][0]: break
+		var t = h[p]; h[p] = h[i]; h[i] = t; i = p
+func _saca(h: Array) -> Array:
+	var r: Array = h[0]; var u: Array = h.pop_back(); if h.is_empty(): return r
+	h[0] = u; var i := 0
+	while true:
+		var c := 2 * i + 1; if c >= h.size(): break
+		if c + 1 < h.size() and h[c + 1][0] < h[c][0]: c += 1
+		if h[i][0] <= h[c][0]: break
+		var t = h[c]; h[c] = h[i]; h[i] = t; i = c
+	return r
+
+func ve(b: Vector3, cerca: float, _o = null, suave := false) -> void:
+	for intento in 5:
+		var r := ruta(J.global_position, b, cerca)
+		if r.is_empty() and cerca > 0.7: r = ruta(J.global_position, b, cerca + 0.45)
+		if r.is_empty() and cerca > 0.7: sin_vista = true; r = ruta(J.global_position, b, cerca + 0.3); sin_vista = false
+		if r.is_empty():
+			if not suave: mal("sin ruta a %s" % b)
+			return
+		var i := 0; var bien := true
+		while i < r.size():
+			var pd := _puerta_en(r, i); if pd and pd.ang < 0.6 and pd.global_position.distance_to(J.global_position) < 1.9: await puerta(pd); if fallo: return
+			var paso: Vector3 = r[mini(i + 2, r.size() - 1)]; if not await recto(paso):
+				bien = false
+				for vx in range(-1, 2): for vz in range(-1, 2): veto[Vector2i(roundi(lerpf(J.global_position.x, paso.x, 0.6) / C) + vx, roundi(lerpf(J.global_position.z, paso.z, 0.6) / C) + vz)] = 1
+				break
+			i += 3
+			if not P.jugando(): return
+		if bien: return
+		if not suave: print("   tropiezo ", J.global_position, " piso ", J.is_on_floor(), " ", range(J.get_slide_collision_count()).map(func(k): var c := J.get_slide_collision(k); return [c.get_collider().get_parent().name, c.get_normal().snapped(Vector3.ONE * 0.01), c.get_collider().get_meta_list()]))
+		await espera(0.3)
+	if not suave: mal("atascado hacia %s" % b)
+func _puerta_en(r: Array, i: int) -> Puerta:
+	for k in range(i, mini(i + 8, r.size())):
+		for id in M.puertas: var p: Puerta = M.puertas[id]; if not p.fija and p.hojas.size() and not p.es_ascensor() and absf(p.global_position.y - r[k].y) < 1 and absf(p.to_local(r[k]).x) < p.h.w * 0.5 and absf(p.to_local(r[k]).z) < 0.3: return p
+	return null
+
+func guardado() -> void:
+	await hace("linterna"); await hace("llave_oficina"); await hace("llave_recreo"); await espera(3.0); P.guarda(); var a := [Partida.inventario.duplicate(), Partida.marcas.size(), J.global_position]; P.al_menu(); await espera(2.0); if P.estado != Principal.TITULO: mal("menu")
+	if not Partida.hay(): mal("sin archivo")
+	P.continua(); await espera(4.0); print(a, " / ", Partida.inventario, " ", J.global_position); if Partida.inventario != a[0] or J.global_position.distance_to(a[2]) > 0.3: mal("carga distinta")
+	await hace("botones#0")
+
+func puertas_libres() -> void:
+	for id in M.puertas:
+		var p: Puerta = M.puertas[id]
+		if p.fija or p.hojas.is_empty(): continue
+		for l in [-1.0, 1.0]:
+			var c := p.to_global(Vector3(0, 0, l * 0.62)); var y := _alt(c.x, c.z, p.global_position.y); var s := CapsuleShape3D.new(); s.radius = 0.27; s.height = 1.3; var q := PhysicsShapeQueryParameters3D.new(); q.shape = s; q.collision_mask = 1; q.transform.origin = Vector3(c.x, y + 1.02, c.z)
+			for h in M.get_world_3d().direct_space_state.intersect_shape(q, 8): if not h.collider is AnimatableBody3D: print("tapada ", id, " lado ", l, " ", h.collider.get_parent().name, " ", h.collider.get_meta_list())
