@@ -11,8 +11,9 @@ var sin_vista := false
 var celdas := 0
 func _ready() -> void:
 	OS.set_environment("C17_PRUEBA", "1"); var a := OS.get_cmdline_user_args(); var modo := a[0] if a.size() else "a"; seed(int(a[1]) if a.size() > 1 else 7); process_mode = Node.PROCESS_MODE_ALWAYS
-	if modo == "v": RenderingServer.render_loop_enabled = false # solo con --fixed-fps; se vuelve a encender en foto()
+	if modo in ["v", "vr"]: RenderingServer.render_loop_enabled = false # solo con --fixed-fps; se vuelve a encender en foto()
 	P = Principal.new(); add_child(P); while P.estado != Principal.TITULO: await get_tree().process_frame
+	Ajustes.v.correr_fijo = OS.has_environment("CORRER")
 	J = P.jugador; M = P.mundo; P.nueva(); while not P.jugando(): await get_tree().physics_frame
 	await espera(9.0); print("inicio ", J.global_position)
 	match modo:
@@ -23,6 +24,7 @@ func _ready() -> void:
 		"p": puertas_libres()
 		"e": await sucesos()
 		"v": await capturas(a[2])
+		"vr": await prueba_vr()
 		"g": await guardado()
 	var c := {}; for k in P.director.log: c[k] = c.get(k, 0) + 1
 	print("sucesos ", c); print("tiempo de juego ", int(Partida.tiempo), " s"); print("FALLO" if fallo else "OK"); get_tree().quit(1 if fallo else 0)
@@ -248,6 +250,7 @@ func sucesos() -> void:
 	await espera(6.0)
 
 func foto(n: String) -> void:
+	if DisplayServer.get_name() == "headless": return
 	RenderingServer.render_loop_enabled = true; for i in 5: await get_tree().process_frame
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg("%s_%s.jpg" % [OS.get_environment("FOTOS"), n], 0.9); RenderingServer.render_loop_enabled = false
 func quieto(t: float) -> void: # avanza el juego sin dibujar
@@ -274,3 +277,39 @@ func capturas(que: String) -> void:
 		"juego":
 			for k in ["linterna", "llave_oficina"]: M.objetos[k].usar(J, -1)
 			J.coloca(Vector3(2, 0.05, 9), Vector2(0.3, 0)); await quieto(2.0); await foto("i_rec"); J.coloca(Vector3(0, 0.05, -4), Vector2(0, 0)); await quieto(2.0); await foto("j_pas"); P.ui.subtitulo("Atención. Las actividades terminan a las diecinueve horas.", 5); Ajustes.v.tactil = "si"; P.ui._aplica(); await quieto(0.3); await foto("k_tactil"); P._final(); await quieto(4.5); await foto("l_final"); get_tree().quit()
+
+# --- modo VR con sensores simulados ----------------------------------------
+var _giro := Vector3.ZERO    # velocidad angular que "mide" el telefono
+var _real := Basis.IDENTITY  # orientacion verdadera del telefono
+var _ruido := 0.0
+func _sensor() -> Dictionary:
+	var r := func(): return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * _ruido
+	return {"giro": _giro + r.call() + Vector3.ONE * 0.0001, "abajo": _real.inverse() * Vector3(0, -9.81, 0) + r.call() * 8.0}
+func gira(eje: Vector3, grados: float, seg: float) -> void: # eje del telefono, como lo daria el giroscopio
+	_giro = eje * deg_to_rad(grados) / seg
+	for i in int(seg * 60): _real = (_real * Basis(eje, deg_to_rad(grados) / seg / 60.0)).orthonormalized(); await get_tree().process_frame
+	await get_tree().process_frame; _giro = Vector3.ZERO; await espera(0.4)
+func comp(n: String, real: float, esp: float, tol: float) -> void:
+	print("   %s %-46s %.4f (esperado %.4f)" % ["ok" if absf(real - esp) <= tol else "MAL", n, real, esp]); if absf(real - esp) > tol: fallo = true
+func prueba_vr() -> void:
+	var V := P.vr; var sin_giro := func(): return {}; Ajustes.v.vr_ipd = 63.0
+	J.coloca(Vector3(0, 0.05, -4), Vector2(0.3, 0)); M.objetos.linterna.usar(J, -1); await espera(1.0); var antes := [get_viewport().disable_3d, J.cam.fov, get_viewport().scaling_3d_scale, P.ui.lente.visible, P.ui.tactil.visible, P.ui.raiz.get_child_count(), J.cam.global_transform.basis]; await foto("vr_0antes")
+	V.fuente = sin_giro; V.pide(true); await espera(2.6); comp("sin sensores no se activa", V.estado, 0, 0); print("   aviso: ", V.mensaje)
+	comp("y no queda guardado", float(Ajustes.v.vr), 0, 0)
+	_ruido = 0.004; V.fuente = _sensor; V.pide(true); await espera(0.5); comp("con sensores se activa", float(V.vista), 1, 0); comp("vistas", V._sv.size(), 2, 0); await foto("vr_1cuenta"); await espera(5.5)
+	var g0 := J.guinada; comp("al activarse conserva la direccion", rad_to_deg(angle_difference(0.3, g0)), 0, 1.0)
+	await gira(Vector3.UP, 60, 0.6); comp("girar a la izquierda", rad_to_deg(angle_difference(g0, J.guinada)), 60, 1.5); await gira(Vector3.UP, -100, 0.7); comp("girar a la derecha", rad_to_deg(angle_difference(g0, J.guinada)), -40, 1.5); await gira(Vector3.UP, 40, 0.5)
+	await gira(Vector3.RIGHT, 30, 0.5); comp("inclinar arriba", rad_to_deg(J.cabeceo), 30, 1.5); await gira(Vector3.RIGHT, -55, 0.6); comp("inclinar abajo", rad_to_deg(J.cabeceo), -25, 1.5); await gira(Vector3.RIGHT, 25, 0.5)
+	var p0 := J.global_position; var mn := 9.0; var mx := -9.0; for i in 240: await get_tree().process_frame; mn = minf(mn, J.guinada); mx = maxf(mx, J.guinada)
+	comp("temblor en reposo (grados)", rad_to_deg(mx - mn), 0, 0.15); comp("el personaje no se mueve", J.global_position.distance_to(p0), 0, 0.001)
+	for d in [55.0, 63.0, 75.0]:
+		Ajustes.pon("vr_ipd", d); await espera(0.1); var a: Camera3D = V._cam[0]; var b: Camera3D = V._cam[1]; comp("distancia entre camaras a %d mm" % d, a.global_position.distance_to(b.global_position) * 1000.0, d, 0.05); comp("   camaras paralelas", a.global_basis.get_rotation_quaternion().angle_to(b.global_basis.get_rotation_quaternion()), 0, 0.001); comp("   campo de vision igual", a.fov, b.fov, 0)
+		for z in [1.0, 10.0, 1000.0]: var q := J.cam.global_transform * Vector3(0, 0, -z); var dx := (a.unproject_position(q).x - b.unproject_position(q).x) / V._sv[0].size.x; comp("   desfase a %d m (%% del circulo)" % z, dx * 100, d * 0.001 / z / 2.0 * 100, 0.02)
+	var L: TextureRect = V._ojo[0]; var R: TextureRect = V._ojo[1]; var w := P.ui.raiz.size.x; comp("circulos del mismo tamano", L.size.x, R.size.x, 0.01); comp("redondos", L.size.x, L.size.y, 0.01); comp("centro izquierdo", L.position.x + L.size.x / 2, w * 0.25, 0.01); comp("centro derecho", R.position.x + R.size.x / 2, w * 0.75, 0.01)
+	Ajustes.pon("vr_ipd", 63.0); await foto("vr_2pasillo"); await gira(Vector3.BACK, 20, 0.4); await foto("vr_3ladeada"); await gira(Vector3.BACK, -20, 0.4)
+	J.coloca(Vector3(11.6, 0.05, 9.4), Vector2(-1.2, 0)); await espera(0.6); comp("respeta los giros del propio juego", rad_to_deg(J.guinada), rad_to_deg(-1.2), 1.0); await foto("vr_4oficina"); P.ui.subtitulo("Se ruega a las familias que permanezcan en…", 9); J.coloca(Vector3(0.4, 0.05, 40), Vector2(0, 0)); await espera(0.6); await foto("vr_5fuera")
+	P.pausa(); P.ui._pest = 4; P.ui.abre_ajustes(P.ui.abre_pausa); await foto("vr_6menu"); P.reanuda(); await espera(0.2)
+	J.coloca(Vector3(0, 0.05, -4), Vector2(0.3, 0)); await espera(0.3); V.pide(false); J.coloca(Vector3(0, 0.05, -4), Vector2(0.3, 0)); await espera(1.0)
+	var desp := [get_viewport().disable_3d, J.cam.fov, get_viewport().scaling_3d_scale, P.ui.lente.visible, P.ui.tactil.visible, P.ui.raiz.get_child_count(), J.cam.global_transform.basis]
+	for i in 6: comp("al apagar se restaura %s" % ["la vista 3D", "el campo de vision", "la resolucion", "el filtro", "lo tactil", "la interfaz"][i], float(desp[i]), float(antes[i]), 0.0001)
+	comp("sin ojos residuales", V._sv.size(), 0, 0); comp("sin inclinacion", J.alabeo, 0, 0); var g1 := J.guinada; await gira(Vector3.UP, 50, 0.5); comp("el sensor ya no mueve la camara", J.guinada, g1, 0.00001); J.mira(Vector2(-0.2, 0)); comp("el raton vuelve a mandar", J.guinada, g1 + 0.2, 0.0001); await foto("vr_7despues")

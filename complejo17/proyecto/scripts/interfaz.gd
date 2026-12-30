@@ -75,11 +75,11 @@ func subtitulo(t: String, seg: float) -> void:
 func _destello() -> void: var t := create_tween(); t.tween_property(_guarda, "modulate:a", 0.8, 0.3); t.tween_interval(0.9); t.tween_property(_guarda, "modulate:a", 0.0, 0.8)
 
 func _aplica() -> void:
-	var m := lente.material as ShaderMaterial; m.set_shader_parameter("grano", 0.045 if Ajustes.v.grano else 0.0); m.set_shader_parameter("usa_pantalla", Ajustes.v.desenfoque and Ajustes.v.calidad > 0); m.set_shader_parameter("vineta", 0.55); _sub.add_theme_font_size_override("font_size", int(22 * Ajustes.v.tam_sub)); get_window().content_scale_factor = 1.28 if Ajustes.tactil() else 1.0; tactil.visible = Ajustes.tactil(); _tecla.visible = not Ajustes.tactil()
+	var m := lente.material as ShaderMaterial; m.set_shader_parameter("grano", 0.045 if Ajustes.v.grano else 0.0); m.set_shader_parameter("usa_pantalla", Ajustes.v.desenfoque and Ajustes.v.calidad > 0); m.set_shader_parameter("vineta", 0.55); _sub.add_theme_font_size_override("font_size", int(22 * Ajustes.v.tam_sub)); get_window().content_scale_factor = 1.28 if Ajustes.tactil() else 1.0; tactil.visible = Ajustes.tactil() and not P.vr.vista; lente.visible = not P.vr.vista; _sub.visible = not P.vr.vista; _tecla.visible = not Ajustes.tactil()
 
 func _process(_dt: float) -> void:
 	if P == null or P.jugador == null: return
-	var j: Jugador = P.jugador; hud.visible = P.jugando(); var t := j.texto_objetivo(); _caja_acc.visible = t != ""; if _accion.text != t: _accion.text = t; _caja_acc.reset_size(); _caja_acc.position.x = raiz.size.x * 0.5 - _caja_acc.size.x * 0.5
+	var j: Jugador = P.jugador; hud.visible = P.jugando() and not P.vr.vista; var t := j.texto_objetivo(); _caja_acc.visible = t != ""; if _accion.text != t: _accion.text = t; _caja_acc.reset_size(); _caja_acc.position.x = raiz.size.x * 0.5 - _caja_acc.size.x * 0.5
 	_punto.queue_redraw(); if _fps.visible: _fps.text = "%d fps · escala %d%% · %d llamadas" % [Engine.get_frames_per_second(), int(get_viewport().scaling_3d_scale * 100), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
 	if Ajustes.v.desenfoque: (lente.material as ShaderMaterial).set_shader_parameter("giro", P.giro_vel)
 
@@ -132,7 +132,7 @@ func abre_pausa() -> void:
 # ajustes
 var _pest := 0
 func abre_ajustes(atras: Callable) -> void:
-	var c := _fondo(0.8); var v := _centro(c, 900, 640); _titulo(v, "AJUSTES"); var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 2); v.add_child(h); var ns := ["Imagen", "Sonido", "Controles", "Táctil"]
+	var c := _fondo(0.8); var v := _centro(c, 900, 640); _titulo(v, "AJUSTES"); var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 2); v.add_child(h); var ns := ["Imagen", "Sonido", "Controles", "Táctil", "VR"]
 	for i in ns.size(): var b := _b(ns[i], func(): _pest = i; abre_ajustes(atras)); b.add_theme_font_size_override("font_size", 22); b.modulate = Color.WHITE if i == _pest else Color(1, 1, 1, 0.55); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(b)
 	var sc := ScrollContainer.new(); sc.size_flags_vertical = Control.SIZE_EXPAND_FILL; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; v.add_child(sc); var g := VBoxContainer.new(); g.size_flags_horizontal = Control.SIZE_EXPAND_FILL; g.add_theme_constant_override("separation", 4); sc.add_child(g)
 	match _pest:
@@ -145,20 +145,31 @@ func abre_ajustes(atras: Callable) -> void:
 			_des(g, "Sensibilidad del ratón", "sens", 0.2, 3.0); _si(g, "Invertir eje vertical", "invertir"); _si(g, "Correr siempre", "correr_fijo"); _si(g, "Agacharse con una pulsación", "agachar_fijo")
 			for e in [["Moverse", "W A S D"], ["Interactuar", "E"], ["Linterna", "F"], ["Correr", "Mayús"], ["Agacharse", "Ctrl / C"], ["Inventario", "Tab / I"], ["Pausa", "Esc / P"]]: var r := HBoxContainer.new(); var a := _l(e[0], fx, 18, TENUE); a.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(a); r.add_child(_l(e[1], fm, 17)); g.add_child(r)
 		3: _op(g, "Controles en pantalla", "tactil", {"auto": "Automático", "si": "Siempre", "no": "Nunca"}); _des(g, "Sensibilidad de la mirada", "sens_tactil", 0.3, 3.0); _des(g, "Tamaño de los botones", "tam_botones", 0.7, 1.6); _des(g, "Opacidad", "op_botones", 0.15, 1.0); _bot(g, "Colocar los botones", func(): _editor(atras)); _bot(g, "Restaurar posiciones", func(): Ajustes.pon("pos_botones", {}); aviso("Posiciones restauradas."))
+	if _pest == 4: _pestana_vr(g)
 	if _pest == 1: _si(g, "Subtítulos", "subtitulos"); _des(g, "Tamaño de los subtítulos", "tam_sub", 0.8, 1.8)
 	v.add_child(_b("Volver", atras)); _abre("ajustes", c); c.set_meta("atras", atras)
 
+func _pestana_vr(g: Control) -> void:
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 4); var bs := []
+	for e in [["OFF", false], ["ON", true]]: var b := Button.new(); b.text = e[0]; b.toggle_mode = true; b.add_theme_font_size_override("font_size", 17); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.pressed.connect(func(): Sonido.ui("tecla", -14); P.vr.pide(e[1])); bs.append(b); h.add_child(b)
+	_fila(g, "Modo VR", h); _des(g, "Separación de ojos", "vr_ipd", 55, 75, 1, " mm"); var ca := _bot(g, "Calibrar la orientación", func(): P.vr.calibra(); P.vr.mensaje = "Al volver al juego, mira al frente durante cinco segundos."; P.vr.estado_cambiado.emit())
+	if OS.has_feature("web") and Ajustes.movil: _bot(g, "Pantalla completa", func(): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN))
+	var l := _l("", fx, 18, AMAR); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; g.add_child(l)
+	var a := _l("Para visores en los que se mete el móvil. Al mover la cabeza cambia hacia dónde miras; no hace caminar. Para volver a este menú, mantén un dedo en la pantalla.", fx, 17, TENUE); a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; g.add_child(a)
+	var f := func(): l.text = P.vr.mensaje; ca.disabled = P.vr.estado != ModoVR.ENCENDIDO; bs[0].set_pressed_no_signal(P.vr.estado == ModoVR.APAGADO); bs[1].set_pressed_no_signal(P.vr.estado != ModoVR.APAGADO)
+	f.call(); P.vr.estado_cambiado.connect(f); l.tree_exiting.connect(func(): P.vr.estado_cambiado.disconnect(f))
+
 func _fila(g: Control, t: String, w: Control) -> void:
 	var r := HBoxContainer.new(); r.custom_minimum_size.y = 44; var a := _l(t, fx, 19); a.size_flags_horizontal = Control.SIZE_EXPAND_FILL; a.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; r.add_child(a); w.custom_minimum_size.x = 330; w.size_flags_vertical = Control.SIZE_SHRINK_CENTER; r.add_child(w); g.add_child(r)
-func _des(g: Control, t: String, k: String, a: float, b: float, paso := 0.05) -> void:
-	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); var s := HSlider.new(); s.min_value = a; s.max_value = b; s.step = paso; s.value = Ajustes.v[k]; s.size_flags_horizontal = Control.SIZE_EXPAND_FILL; s.size_flags_vertical = Control.SIZE_SHRINK_CENTER; s.custom_minimum_size.y = 30; var f := func(x: float) -> String: return str(int(x)) if paso >= 1 else "%d %%" % roundi(x * 100)
+func _des(g: Control, t: String, k: String, a: float, b: float, paso := 0.05, unidad := "") -> void:
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); var s := HSlider.new(); s.min_value = a; s.max_value = b; s.step = paso; s.value = Ajustes.v[k]; s.size_flags_horizontal = Control.SIZE_EXPAND_FILL; s.size_flags_vertical = Control.SIZE_SHRINK_CENTER; s.custom_minimum_size.y = 30; var f := func(x: float) -> String: return str(int(x)) + unidad if paso >= 1 else "%d %%" % roundi(x * 100)
 	var l := _l(f.call(s.value), fm, 16, TENUE); l.custom_minimum_size.x = 62; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; s.value_changed.connect(func(x): Ajustes.pon(k, x); l.text = f.call(x)); h.add_child(s); h.add_child(l); _fila(g, t, h)
 func _op(g: Control, t: String, k: String, o: Dictionary) -> void:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 4); var bs := []
 	for x in o: var b := Button.new(); b.text = o[x]; b.add_theme_font_size_override("font_size", 17); b.toggle_mode = true; b.button_pressed = Ajustes.v[k] == x; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bs.append(b); b.pressed.connect(func(): Ajustes.pon(k, x); Sonido.ui("tecla", -14); for q in bs: q.set_pressed_no_signal(q == b)); h.add_child(b)
 	_fila(g, t, h)
 func _si(g: Control, t: String, k: String) -> void: _op(g, t, k, {false: "No", true: "Sí"})
-func _bot(g: Control, t: String, f: Callable) -> void: var b := Button.new(); b.text = t; b.add_theme_font_size_override("font_size", 18); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.y = 42; b.pressed.connect(f); g.add_child(b)
+func _bot(g: Control, t: String, f: Callable) -> Button: var b := Button.new(); b.text = t; b.add_theme_font_size_override("font_size", 18); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.y = 42; b.pressed.connect(f); g.add_child(b); return b
 func _editor(atras: Callable) -> void:
 	var c := _fondo(0.7); var v := VBoxContainer.new(); v.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 60); v.add_child(_l("Arrastra cada botón a su sitio.", fx, 22)); var ed := Tactil.new(); ed.jugador = P.jugador; ed.editando = true; v.add_child(_b("Hecho", func(): Ajustes.guardar(); abre_ajustes(atras))); c.add_child(v); _abre("editor", c); c.add_child(ed); c.set_meta("atras", func(): abre_ajustes(atras))
 
@@ -208,4 +219,7 @@ func carga(p: float) -> void:
 
 # final
 func tarjeta(t: String, seg: float, f: Font = null, n := 26) -> void:
-	var l := _l(t, f if f else fm, n); l.set_anchors_preset(Control.PRESET_FULL_RECT); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.modulate.a = 0; raiz.add_child(l); var w := create_tween(); w.tween_property(l, "modulate:a", 1.0, 1.2); w.tween_interval(seg); w.tween_property(l, "modulate:a", 0.0, 1.2); await w.finished; l.queue_free(); await get_tree().create_timer(0.7).timeout
+	var c := Control.new(); c.set_anchors_preset(Control.PRESET_FULL_RECT); c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for m in ([[0.06, 0.44], [0.56, 0.94]] if P.vr.toca() else [[0.0, 1.0]]): # en VR, el mismo texto para cada ojo
+		var l := _l(t, f if f else fm, n if not P.vr.toca() else int(n * 0.72)); l.set_anchors_preset(Control.PRESET_FULL_RECT); l.anchor_left = m[0]; l.anchor_right = m[1]; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; c.add_child(l)
+	c.modulate.a = 0; raiz.add_child(c); var w := create_tween(); w.tween_property(c, "modulate:a", 1.0, 1.2); w.tween_interval(seg); w.tween_property(c, "modulate:a", 0.0, 1.2); await w.finished; c.queue_free(); await get_tree().create_timer(0.7).timeout

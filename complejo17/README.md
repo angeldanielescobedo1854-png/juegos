@@ -21,6 +21,12 @@ Hecho con Godot 4.5 y GDScript (renderizador *Compatibility*). Tiene dos finales
 
 En móvil: palanca a la izquierda, mirar a la derecha y botones que se pueden mover, escalar y atenuar en *Ajustes › Táctil*.
 
+### Modo VR (visores en los que se mete el móvil)
+
+*Ajustes › VR › Modo VR*. Divide la pantalla en dos círculos, uno por ojo, y la cabeza dirige la mirada con el giroscopio. *Separación de ojos* va de 55 a 75 mm (63 de fábrica).
+Al entrar en la partida, mira al frente durante la cuenta atrás para calibrar. Para abrir el menú, mantén un dedo en la pantalla.
+Por ahora solo controla la mirada: para caminar hace falta un mando o teclado conectado al móvil. En navegador, los sensores solo funcionan con `https`.
+
 ## Cómo está hecho (`proyecto/scripts`)
 
 | Archivo | Qué hace |
@@ -32,6 +38,7 @@ En móvil: palanca a la izquierda, mirar a la derecha y botones que se pueden mo
 | `interactivo.gd`, `puerta.gd`, `ascensor.gd` | Objetos, puzles, puertas, montacargas |
 | `director.gd`, `presencia.gd` | Director de tensión (30 sucesos) y la figura |
 | `sonido.gd` | Ambientes, sonido espacial que se propaga por las puertas, voces, música |
+| `vr.gd` | Modo VR: cámaras de los dos ojos, sensores, calibración |
 | `partida.gd`, `ajustes.gd` | Guardado y configuración |
 | `interfaz.gd`, `visor.gd`, `principal.gd` | Menús, inventario, examen de objetos, estados y finales |
 
@@ -48,6 +55,7 @@ godot --headless --fixed-fps 60 --path proyecto res://tools/prueba.tscn -- a   #
 godot --headless --fixed-fps 60 --path proyecto res://tools/prueba.tscn -- b   # final alternativo
 godot --headless --fixed-fps 60 --path proyecto res://tools/prueba.tscn -- e   # los sucesos, uno a uno
 godot --headless --fixed-fps 60 --path proyecto res://tools/prueba.tscn -- g   # guardar y cargar
+godot --headless --fixed-fps 60 --path proyecto res://tools/prueba.tscn -- vr  # modo VR con sensores simulados
 ```
 
 ## Créditos

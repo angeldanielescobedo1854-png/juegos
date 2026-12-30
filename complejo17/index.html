@@ -22,7 +22,27 @@ canvas{display:block;position:absolute;inset:0;outline:0}
 <div id="carga" role="status"><h1>COMPLEJO N.º 17</h1><div id="barra"><i></i></div><p id="texto">Cargando…</p></div>
 <script src="index.js"></script>
 <script>
-const cfg = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":66839804,"index.wasm":38034280},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}, hilos = false, caja = document.getElementById('carga'), txt = document.getElementById('texto'), ba = document.querySelector('#barra i');
+// orientacion del telefono para el modo VR; no escucha nada hasta que se activa
+window.sensorVR = (() => {
+  let dato = '', estado = '', boton = null;
+  const oye = e => { if (e.alpha === null || e.beta === null || e.gamma === null) return; dato = [e.alpha, e.beta, e.gamma, (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0].join(','); };
+  const abre = () => { estado = 'espera'; window.addEventListener('deviceorientation', oye); };
+  const quita = () => { if (boton) boton.remove(); boton = null; };
+  return {
+    empieza() {
+      dato = ''; quita(); const D = window.DeviceOrientationEvent;
+      if (!D) { estado = ''; return; }
+      if (typeof D.requestPermission !== 'function') return abre();
+      estado = 'permiso'; boton = document.createElement('button'); boton.textContent = 'Permitir sensores';
+      boton.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9;padding:18px 28px;font:700 20px Arial;background:#101815;color:#dbcfae;border:2px solid #cca13d';
+      boton.onclick = () => D.requestPermission().then(r => { quita(); if (r === 'granted') abre(); else estado = 'negado'; }, () => { quita(); estado = 'negado'; });
+      document.body.appendChild(boton);
+    },
+    para() { window.removeEventListener('deviceorientation', oye); quita(); dato = ''; estado = ''; },
+    lee() { return dato || estado; }
+  };
+})();
+const cfg = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":66852092,"index.wasm":38034280},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}, hilos = false, caja = document.getElementById('carga'), txt = document.getElementById('texto'), ba = document.querySelector('#barra i');
 document.addEventListener('contextmenu', e => e.preventDefault());
 const falla = m => { caja.style.display = 'flex'; txt.textContent = m; };
 const faltan = Engine.getMissingFeatures({threads: hilos});

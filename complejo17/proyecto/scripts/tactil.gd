@@ -22,7 +22,7 @@ func _en(p: Vector2) -> String:
 func suelta_todo() -> void: _dedos.clear(); _pal = Vector2.ZERO; correr = false; if jugador: jugador.mov_tactil = Vector2.ZERO; jugador.corre_tactil = false
 
 func _input(e: InputEvent) -> void:
-	if not visible or not (e is InputEventScreenTouch or e is InputEventScreenDrag): return
+	if not is_visible_in_tree() or not (e is InputEventScreenTouch or e is InputEventScreenDrag): return
 	var p: Vector2 = e.position
 	if e is InputEventScreenTouch:
 		if e.pressed:
