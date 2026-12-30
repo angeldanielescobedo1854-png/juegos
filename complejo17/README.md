@@ -27,7 +27,7 @@ En móvil: palanca a la izquierda, mirar a la derecha y botones que se pueden mo
 
 *Ajustes › VR › Modo VR*. Divide la pantalla en dos vistas de borde curvo, una por ojo, con la corrección de lente de los visores tipo Cardboard, y la cabeza dirige la mirada con el giroscopio. *Separación de ojos* va de 55 a 75 mm (63 de fábrica).
 Al entrar en la partida, mira al frente durante la cuenta atrás para calibrar. Para abrir el menú, mantén un dedo en la pantalla.
-Si te agachas del todo (medio metro o más), el personaje se agacha, y se levanta cuando te levantas. Bajar un poco o mirar hacia abajo no cuenta. Para caminar hace falta un mando o teclado conectado al móvil. En navegador, los sensores solo funcionan con `https`.
+La cámara baja y sube lo mismo que tu cuerpo. Al pasar de 45 cm por debajo de estar de pie cuentas como agachado (pasos más silenciosos, andar más lento, cabes por sitios bajos), y dejas de estarlo al volver a subir de 30 cm. Para caminar hace falta un mando o teclado conectado al móvil. En navegador, los sensores solo funcionan con `https`.
 
 ## Cómo está hecho (`proyecto/scripts`)
 

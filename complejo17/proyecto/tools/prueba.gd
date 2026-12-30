@@ -284,9 +284,15 @@ var _real := Basis.IDENTITY  # orientacion verdadera del telefono
 var _ruido := 0.0
 var _error := 0.0            # acelerometro mal calibrado
 var _ay := 0.0               # aceleracion vertical de la cabeza
+var _cabeza_y := 0.0              # altura verdadera de la cabeza
+var _peor := 0.0             # mayor diferencia entre la camara y la cabeza
+var _pasa := 9.0             # altura a la que empezo a contar como agachado
 func desplaza(m: float, seg: float) -> void: # sube o baja la cabeza como lo hace una persona: arranca y frena suave
-	for i in int(seg * 60): var t := i / (seg * 60.0); _ay = m / (seg * seg) * (60.0 * t - 180.0 * t * t + 120.0 * t * t * t); await get_tree().process_frame
-	_ay = 0.0; await espera(0.9)
+	var a0 := _cabeza_y; _peor = 0.0; _pasa = 9.0; var ag := J.agachado; var n := int(seg * 60)
+	for i in n + 54:
+		var t := minf(i / float(n), 1.0); _ay = m / (seg * seg) * (60.0 * t - 180.0 * t * t + 120.0 * t * t * t) if i < n else 0.0; await get_tree().process_frame
+		_cabeza_y = a0 + m * (10.0 * t * t * t - 15.0 * t * t * t * t + 6.0 * t * t * t * t * t); _peor = maxf(_peor, absf(J.cuerpo - _cabeza_y))
+		if J.agachado != ag and _pasa == 9.0: _pasa = J.cuerpo
 func gatillo(eje: int, v: Array) -> void:
 	for x in v: var e := InputEventJoypadMotion.new(); e.axis = eje; e.axis_value = x; Input.parse_input_event(e); await get_tree().process_frame; await get_tree().process_frame
 func boton_m(b: int) -> void:
@@ -310,16 +316,19 @@ func prueba_mando() -> void:
 	comp("los botones de antes ya no actuan", float(P.ui.nombre == "" and J.encendida == l), 1, 0)
 	await gatillo(JOY_AXIS_LEFT_Y, [-1.0]); await espera(0.8); var v1 := Vector2(J.velocity.x, J.velocity.z).length(); var e := InputEventJoypadButton.new(); e.button_index = JOY_BUTTON_LEFT_STICK; e.pressed = true; Input.parse_input_event(e); await espera(0.5); var v2 := Vector2(J.velocity.x, J.velocity.z).length(); e = e.duplicate(); e.pressed = false; Input.parse_input_event(e); await gatillo(JOY_AXIS_LEFT_Y, [0.0]); comp("palanca izquierda camina", v1, 3.1, 0.2); comp("su clic corre", v2, 5.6, 0.3); await espera(0.5)
 func prueba_cuerpo() -> void:
-	for c in [[0.6, 0.7], [0.55, 0.6], [0.65, 1.2], [0.75, 1.8]]:
-		await desplaza(-c[0], c[1]); comp("bajar %.2f m en %.1f s agacha" % c, float(J.agachado), 1, 0); await espera(2.0); comp("   sigue agachado", float(J.agachado), 1, 0)
-		await gira(Vector3.UP, 40, 0.5); await gira(Vector3.UP, -40, 0.5); await desplaza(c[0], c[1]); comp("   subir levanta", float(J.agachado), 0, 0)
-	for c in [[0.15, 0.4], [0.25, 0.5], [0.35, 0.7]]: await desplaza(-c[0], c[1]); comp("bajar solo %.2f m no agacha" % c[0], float(J.agachado), 0, 0); await desplaza(c[0], c[1])
+	for c in [[0.6, 0.7], [0.7, 0.5], [0.65, 1.2], [0.75, 1.8], [0.7, 2.3]]:
+		await desplaza(-c[0], c[1]); comp("bajar %.2f m en %.1f s: la camara va con la cabeza" % c, _peor, 0, 0.12); comp("   agacha al pasar el limite", _pasa, -0.45, 0.06); await espera(3.0); comp("   se queda a esa altura", J.cuerpo, -c[0], 0.10); comp("   altura de la camara", J.cam.global_position.y - J.global_position.y, 1.6 + J.cuerpo, 0.02)
+		await gira(Vector3.UP, 40, 0.5); await gira(Vector3.UP, -40, 0.5); await desplaza(c[0], c[1]); comp("   subir levanta", float(J.agachado), 0, 0); await espera(1.0); comp("   y queda de pie", J.cuerpo, 0, 0.05)
+	for c in [[0.15, 0.4], [0.25, 0.5], [0.35, 0.7]]: await desplaza(-c[0], c[1]); comp("bajar solo %.2f m mueve la camara" % c[0], J.cuerpo, -c[0], 0.10); comp("   pero no agacha", float(J.agachado), 0, 0); await desplaza(c[0], c[1])
 	for c in [[60.0, 0.3], [80.0, 0.6], [80.0, 1.2]]: # apuntar abajo con el brazo o el cuello: gira y baja un poco a la vez
 		gira(Vector3.RIGHT, -c[0], c[1]); await desplaza(-0.25, c[1]); comp("apuntar abajo %d grados no agacha" % c[0], float(J.agachado), 0, 0); gira(Vector3.RIGHT, c[0], c[1]); await desplaza(0.25, c[1])
+	await gira(Vector3.RIGHT, -70, 0.5); comp("solo girar hacia abajo no mueve la altura", J.cuerpo, 0, 0.06); await gira(Vector3.RIGHT, 70, 0.5)
 	gira(Vector3.RIGHT, -25, 0.8); await desplaza(-0.7, 0.8); comp("agacharse mirando algo abajo si cuenta", float(J.agachado), 1, 0); gira(Vector3.RIGHT, 25, 0.8); await desplaza(0.7, 0.8); comp("   subir levanta", float(J.agachado), 0, 0)
+	await desplaza(-0.7, 0.8); await boton_m(JOY_BUTTON_B); await espera(0.6); comp("B corrige y pone de pie", J.cam.global_position.y - J.global_position.y, 1.6, 0.05); await desplaza(0.7, 0.8); await espera(2.0); await boton_m(JOY_BUTTON_B); await espera(0.6); comp("B tambien agacha", J.cam.global_position.y - J.global_position.y, 0.9, 0.12); await boton_m(JOY_BUTTON_B); await espera(0.6); comp("   y levanta", float(J.agachado), 0, 0)
+	_cabeza_y = 0.0
 	for i in 10: _ay = 6.0 * (1 if i % 2 else -1); await espera(0.07)
 	for x in [0.6, 0.0, -0.6, 0.0]:
-		_ay = 0.0; _error = x; await espera(3.0); comp("sensor descalibrado %.1f no agacha" % x, float(J.agachado), 0, 0)
+		_ay = 0.0; _error = x; await espera(3.0); comp("sensor descalibrado %.1f no agacha" % x, float(J.agachado), 0, 0); comp("   ni deja la camara baja", J.cuerpo, 0, 0.2)
 		await desplaza(-0.65, 0.8); comp("   y sigue notando la bajada", float(J.agachado), 1, 0); await desplaza(0.65, 0.8); comp("   y la subida", float(J.agachado), 0, 0)
 	_ay = 0.0; await espera(8.0); comp("sacudidas y reposo no agachan", float(J.agachado), 0, 0)
 func _sensor() -> Dictionary:
@@ -354,5 +363,6 @@ func prueba_vr() -> void:
 	J.coloca(Vector3(0, 0.05, -4), Vector2(0.3, 0)); await espera(0.3); V.pide(false); J.coloca(Vector3(0, 0.05, -4), Vector2(0.3, 0)); await espera(1.0)
 	var desp := [get_viewport().disable_3d, J.cam.fov, get_viewport().scaling_3d_scale, P.ui.lente.visible, P.ui.tactil.visible, P.ui.raiz.get_child_count(), J.cam.global_transform.basis]
 	for i in 6: comp("al apagar se restaura %s" % ["la vista 3D", "el campo de vision", "la resolucion", "el filtro", "lo tactil", "la interfaz"][i], float(desp[i]), float(antes[i]), 0.0001)
+	comp("al apagar vuelve la altura normal", J.cam.global_position.y - J.global_position.y, 1.6, 0.03)
 	comp("sin ojos residuales", V._sv.size(), 0, 0); comp("sin inclinacion", J.alabeo, 0, 0); var g1 := J.guinada; await gira(Vector3.UP, 50, 0.5); comp("el sensor ya no mueve la camara", J.guinada, g1, 0.00001); J.mira(Vector2(-0.2, 0)); comp("el raton vuelve a mandar", J.guinada, g1 + 0.2, 0.0001); await foto("vr_7despues")
 	await prueba_mando()

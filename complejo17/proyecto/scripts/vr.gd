@@ -41,23 +41,24 @@ var _enlaza := false
 var _cuenta := 0.0
 var _dedo := -1
 var _pulsado := 0.0
-# agacharse con el cuerpo: aceleracion vertical -> velocidad -> altura, solo durante cada movimiento
-const BAJA := 0.45          # metros que hay que bajar de una vez: agacharse del todo, no solo un poco
-const SUBE := 0.30          # y que hay que subir para levantarse
-const CUELLO := 0.25        # lo que baja el movil por metro de radio al inclinar la cabeza: eso no es agacharse
-var _punta := 0.0           # velocidad maxima del movimiento
-var _cab := 0.0             # inclinacion de la mirada en el punto mas alto
+# altura del cuerpo: aceleracion vertical -> velocidad -> altura. La camara baja y sube lo mismo que el movil
+const LIMITE := -0.45       # metros por debajo de estar de pie a partir de los que se esta agachado (pasos, velocidad, cuerpo)
+const VUELVE := -0.30       # y por encima de los que se deja de estarlo
 var _sube := NAN            # fuerza vertical medida, m/s2; en reposo vale el peso. NAN: sin acelerometro
 var _peso := 0.0
 var _peso_t := 0.0
-var _vy := 0.0
-var _y := 0.0
-var _alta := 0.0
-var _baja := 0.0
-var _parado := 0.0
+var _f := 0.0               # medida suavizada
 var _media := 0.0
 var _reloj := 0
+var _h := 0.0               # altura al empezar el movimiento actual; 0 es de pie
+var _y := 0.0               # lo recorrido en el
+var _vy := 0.0
+var _tm := 0.0
+var _resto := 0.0           # correccion pendiente, que se reparte para que no se note
+var _parado := 0.0
 var _llano := 0.0           # tiempo con una medida constante, aunque no coincida con el peso
+var _ini_p := Vector3.ZERO  # recorrido, velocidad y tiempo al empezar a estar parado
+var _ini_l := Vector3.ZERO
 var _por_cuerpo := false
 
 ## segunda pasada del cuadro: coloca los dos ojos cuando la cabeza ya esta en su sitio
@@ -73,7 +74,7 @@ func _ready() -> void:
 func pide(si: bool) -> void:
 	if not si: apaga(""); return
 	if estado != APAGADO: return
-	_hay = false; _t = 0.0; _q = Quaternion.IDENTITY; _qs = _q; _montura = _q; _sesgo = Vector3.ZERO; _calma = 0.0; _enlaza = true; _sube = NAN; _peso_t = 0.0; _olvida_altura(); mensaje = "Buscando los sensores…"; estado = PROBANDO
+	_hay = false; _t = 0.0; _q = Quaternion.IDENTITY; _qs = _q; _montura = _q; _sesgo = Vector3.ZERO; _calma = 0.0; _enlaza = true; _sube = NAN; _peso_t = 0.0; _de_pie(); mensaje = "Buscando los sensores…"; estado = PROBANDO
 	if _web and not fuente.is_valid(): JavaScriptBridge.eval("window.sensorVR && window.sensorVR.empieza()", true)
 	estado_cambiado.emit()
 
@@ -120,28 +121,39 @@ func _mueve_cabeza(dt: float) -> void:
 	else: _desvio += angle_difference(_ultima, j.guinada) # giros del propio juego o del mando
 	_ultima = wrapf(e.y + _desvio, -PI, PI); j.guinada = _ultima; j.cabeceo = e.x; j.alabeo = e.z
 
-func _olvida_altura() -> void: _vy = 0.0; _y = 0.0; _alta = 0.0; _baja = 0.0; _parado = 0.0; _punta = 0.0; _cab = P.jugador.cabeceo if P and P.jugador else 0.0
+func _de_pie() -> void: _h = 0.0; _y = 0.0; _vy = 0.0; _tm = 0.0; _resto = 0.0; _parado = 0.0; _llano = 0.0
 
-## El movil no sabe a que altura esta, pero si nota el tiron al bajar y al subir. Se integra dos veces y se pone a cero en cada
-## pausa, para que el error no se acumule. Mirar abajo o bajar solo un poco no cuenta.
+## El movil no mide a que altura esta, pero si el tiron al bajar y al subir: integrandolo dos veces sale lo recorrido. En cada pausa se
+## sabe que la velocidad es cero, y con eso se corrige el error de lo que se acaba de medir.
 func _altura(dt: float) -> void:
 	if is_nan(_sube): return
 	if _peso_t < 1.0: # el primer segundo mide el peso (y el signo: iPhone lo da al reves)
-		_peso = _sube if _peso_t == 0.0 else lerpf(_peso, _sube, minf(dt * 5.0, 1.0)); _media = _sube; _peso_t += dt; _olvida_altura(); return
-	var a := (_sube - _peso) * signf(_peso); _peso = lerpf(_peso, _sube, minf(dt * 0.03, 1.0))
-	_parado = _parado + dt if absf(a) < 0.35 else 0.0
-	_llano = _llano + dt if absf(_sube - _media) < 0.25 else 0.0; _media = lerpf(_media, _sube, 1.0 - exp(-dt * 8.0))
-	if _llano > 0.55: _peso = lerpf(_peso, _media, minf(dt * 6.0, 1.0)); _olvida_altura(); return # nadie acelera igual tanto rato: es error del sensor
-	if _parado > 0.33 and absf(_vy) < 0.35 or _parado > 0.8: _peso = lerpf(_peso, _sube, minf(dt * 2.0, 1.0)); var q := _parado; _olvida_altura(); _parado = q; return
-	_vy = (_vy + a * dt) * exp(-dt * 0.08); _y += _vy * dt; _baja = minf(_baja, _y)
-	var j := P.jugador
-	if _y >= _alta: _alta = _y; _cab = j.cabeceo
-	if signf(_vy) != signf(_punta) or absf(_vy) > absf(_punta): _punta = _vy
-	if not P.jugando() or _cuenta > 0.0: return
-	# solo cuando el movimiento ya frena, es decir, al llegar abajo; un error del sensor nunca frena
-	var frena := absf(_punta) > 0.35 and absf(_vy) < absf(_punta) * 0.5; var giro := CUELLO * absf(sin(j.cabeceo) - sin(_cab))
-	if not j.agacha_tactil and frena and _punta < 0.0 and _alta - _y > BAJA + giro: j.agacha_tactil = true; _por_cuerpo = true; _olvida_altura()
-	elif j.agacha_tactil and frena and _punta > 0.0 and _y - _baja > SUBE + giro: j.agacha_tactil = false; _por_cuerpo = false; _olvida_altura()
+		_peso = _sube if _peso_t == 0.0 else lerpf(_peso, _sube, minf(dt * 5.0, 1.0)); _media = _sube; _f = _sube; _peso_t += dt; _de_pie(); return
+	_f = lerpf(_f, _sube, 1.0 - exp(-dt / 0.03)); var a := (_f - _peso) * signf(_peso)
+	if absf(a) < 0.22: if _parado == 0.0: _ini_p = Vector3(_y, _vy, _tm)
+	_parado = _parado + dt if absf(a) < 0.22 else 0.0
+	var igual := absf(_f - _media) < 0.16; if igual and _llano == 0.0: _ini_l = Vector3(_y, _vy, _tm)
+	_llano = _llano + dt if igual else 0.0; _media = lerpf(_media, _f, 1.0 - exp(-dt * 8.0))
+	if _parado > 0.3 and absf(_vy) < 0.35 or _parado > 0.9: _peso = lerpf(_peso, _f, minf(dt * 2.0, 1.0)); _asienta(_ini_p)
+	elif _llano > 0.6: _peso = _media; _asienta(_ini_l) # nadie acelera igual tanto rato: es error del sensor
+	elif _tm > 5.0: _peso = _media; _asienta(Vector3.ZERO)
+	else: _vy += a * dt; _y += _vy * dt; _tm += dt
+	if _tm == 0.0: # en reposo, los restos pequenos vuelven a cero sin que se note
+		if _h > VUELVE * 0.75: _h = move_toward(_h, 0.0, dt * 0.06)
+	_resto *= exp(-dt * 4.0); if _cuenta > 0.0: _de_pie()
+	var j := P.jugador; if _por_cuerpo and not j.agacha_tactil: _por_cuerpo = false; _de_pie() # se levanto con el boton: vuelve a contar desde aqui
+	j.cuerpo = clampf(_h + _y + _resto, -1.2, 0.12); j.sigue_cuerpo = true
+	if not P.jugando(): return
+	if j.cuerpo < LIMITE and not _por_cuerpo: j.agacha_tactil = true; _por_cuerpo = true
+	elif j.cuerpo > VUELVE and _por_cuerpo: j.agacha_tactil = false; _por_cuerpo = false
+	j.por_cuerpo = _por_cuerpo
+
+## fin de un movimiento: la velocidad que sobra delata el error de lo recorrido
+func _asienta(ini: Vector3) -> void:
+	if _tm == 0.0: return
+	var ve := _h + _y + _resto; var fin := _h + ini.x - clampf(ini.y * ini.z * 0.5, -0.3, 0.3)
+	if _h < VUELVE and fin - _h > absf(_h) * 0.7 or fin > 0.0: fin = 0.0 # se ha puesto de pie
+	_h = clampf(fin, -1.2, 0.0); _resto = clampf(ve, -1.2, 0.12) - _h; _y = 0.0; _vy = 0.0; _tm = 0.0
 
 ## lo que se mira ahora pasa a ser el frente nivelado
 func _fija_frente() -> void:
@@ -203,6 +215,7 @@ func _oculta() -> void:
 	if not vista: return
 	vista = false; _dedo = -1; get_viewport().disable_3d = false; _panel.queue_free(); for s in _sv: s.queue_free()
 	_sv.clear(); _cam.clear(); _ojo.clear(); _tex.clear(); var j := P.jugador; if _por_cuerpo: j.agacha_tactil = false; _por_cuerpo = false
+	j.sigue_cuerpo = false; j.por_cuerpo = false; j.cuerpo = 0.0; _de_pie()
 	j.alabeo = 0.0; j.cabeceo = clampf(j.cabeceo, -1.45, 1.45); j.cam.fov = Ajustes.v.fov
 	P.ui._aplica(); P._ajuste("escala")
 
