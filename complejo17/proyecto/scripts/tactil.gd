@@ -11,7 +11,7 @@ var correr := false
 signal boton(n: String)
 signal editado
 
-func _ready() -> void: set_anchors_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; _fuente = load("res://assets/fonts/titulo.ttf")
+func _ready() -> void: set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; _fuente = load("res://assets/fonts/titulo.ttf")
 func esc() -> float: return float(Ajustes.v.tam_botones) * clampf(size.y / 720.0, 0.8, 1.6)
 func pos(n: String) -> Vector2:
 	var q = Ajustes.v.pos_botones.get(n); var b: Vector2 = Vector2(q[0], q[1]) if q else BASE[n][0]; return Vector2(size.x + b.x * size.x, size.y + b.y * size.y)

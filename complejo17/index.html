@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#050707">
+<title>Complejo N.º 17 — Las Instalaciones</title>
+<style>
+html,body{margin:0;height:100%;background:#050707;color:#dbcfae;overflow:hidden;touch-action:none;overscroll-behavior:none;font-family:"Arial Narrow",Arial,sans-serif}
+canvas{display:block;position:absolute;inset:0;outline:0}
+#carga{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#050707;text-align:center;padding:24px;box-sizing:border-box}
+#carga h1{margin:0;font-size:clamp(28px,6vw,46px);letter-spacing:.06em;font-weight:700}
+#carga p{margin:0;color:#99967f;max-width:34em;line-height:1.45}
+#barra{width:min(300px,70vw);height:3px;background:#dbcfae26}#barra i{display:block;height:100%;width:0;background:#cca13d}
+</style>
+<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="carga" role="status"><h1>COMPLEJO N.º 17</h1><div id="barra"><i></i></div><p id="texto">Cargando…</p></div>
+<script src="index.js"></script>
+<script>
+const cfg = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":66839804,"index.wasm":38034280},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}, hilos = false, caja = document.getElementById('carga'), txt = document.getElementById('texto'), ba = document.querySelector('#barra i');
+document.addEventListener('contextmenu', e => e.preventDefault());
+const falla = m => { caja.style.display = 'flex'; txt.textContent = m; };
+const faltan = Engine.getMissingFeatures({threads: hilos});
+if (faltan.length) falla('Este navegador no puede ejecutar el juego: ' + faltan.join(', '));
+else arranca().catch(e => falla('No se pudo iniciar: ' + (e.message || e)));
+
+// dos paquetes, uno por familia de texturas comprimidas; viajan en gzip y se descomprimen aqui
+async function arranca() {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  if (!gl) return falla('Este navegador no tiene WebGL 2 activado.');
+  const pc = !!gl.getExtension('WEBGL_compressed_texture_s3tc'), movil = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  const tipo = pc && !(movil && gl.getExtension('WEBGL_compressed_texture_etc')) ? 'pc' : 'movil';
+  const juego = new Engine(cfg), datos = trae('datos_' + tipo + '.pck.gz');
+  const [paquete] = await Promise.all([datos, juego.init(cfg.executable)]);
+  txt.textContent = 'Preparando el edificio…'; await new Promise(r => setTimeout(r, 60));
+  await juego.preloadFile(paquete, 'juego.pck');
+  await juego.start({args: ['--main-pack', 'juego.pck'].concat(cfg.args || []), canvas: document.getElementById('canvas')});
+  caja.style.display = 'none'; document.getElementById('canvas').focus();
+}
+async function trae(url) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ' (' + r.status + ')');
+  const total = +r.headers.get('content-length') || 45e6; let n = 0; const partes = [], l = r.body.getReader();
+  for (;;) { const {done, value} = await l.read(); if (done) break; partes.push(value); n += value.length; ba.style.width = Math.min(100, 100 * n / total) + '%'; }
+  const b = new Blob(partes), cab = new Uint8Array(await b.slice(0, 2).arrayBuffer());
+  if (cab[0] !== 0x1f || cab[1] !== 0x8b) return b.arrayBuffer(); // el servidor ya lo descomprimio
+  return new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+</script>
+</body>
+</html>
+

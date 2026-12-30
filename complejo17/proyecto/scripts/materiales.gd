@@ -51,7 +51,7 @@ const LISOS := {
 	"tela_beige": ["yeso", 1.6, Color(0.62, 0.56, 0.44), 1.0, 0.0], "tela_gris": ["yeso", 1.6, Color(0.40, 0.40, 0.39), 1.0, 0.0], "tela_azul": ["yeso", 1.6, Color(0.20, 0.27, 0.36), 1.0, 0.0], "tela_rojo": ["yeso", 1.6, Color(0.42, 0.10, 0.08), 1.0, 0.0], "tela_blanco": ["yeso", 1.6, Color(0.74, 0.72, 0.66), 1.0, 0.0], "tela_verde": ["yeso", 1.6, Color(0.26, 0.34, 0.27), 1.0, 0.0],
 	"rojo": ["yeso", 0.6, Color(0.62, 0.15, 0.12), 0.6, 0.0], "azul": ["yeso", 0.6, Color(0.17, 0.30, 0.50), 0.6, 0.0], "amarillo": ["yeso", 0.6, Color(0.80, 0.60, 0.16), 0.6, 0.0], "verde": ["yeso", 0.6, Color(0.20, 0.42, 0.26), 0.6, 0.0], "naranja": ["yeso", 0.6, Color(0.76, 0.36, 0.12), 0.6, 0.0], "blancop": ["yeso", 0.6, Color(0.88, 0.87, 0.80), 0.6, 0.0],
 	"laton": ["", 1.0, Color(0.52, 0.40, 0.20), 0.35, 0.7], "asfalto": ["asfalto", 0.25, Color(0.85, 0.85, 0.88), 1.0, 0.0], "bosque": ["bosque", 0.3, Color(0.85, 0.85, 0.8), 1.0, 0.0], "corteza": ["corteza", 1.0, Color(0.55, 0.52, 0.48), 1.0, 0.0], "alfombra": ["moqueta", 1.0, Color(2.6, 1.1, 0.8), 1.0, 0.0], "cristal_negro": ["", 1.0, Color(0.02, 0.025, 0.03), 0.08, 0.0], "arena": ["suelo_horm", 0.8, Color(2.0, 1.75, 1.3), 1.0, 0.0],
-	"piel": ["yeso", 3.0, Color(0.36, 0.24, 0.19), 0.75, 0.0], "manga": ["moqueta", 1.0, Color(0.75, 0.74, 0.68), 1.0, 0.0],
+	"piel": ["yeso", 3.0, Color(0.33, 0.245, 0.205), 0.75, 0.0], "manga": ["moqueta", 1.0, Color(0.75, 0.74, 0.68), 1.0, 0.0],
 	"presencia": ["", 1.0, Color(0.020, 0.018, 0.018), 0.95, 0.0], "peluche": ["moqueta", 6.0, Color(4.2, 2.7, 1.6), 1.0, 0.0],
 }
 

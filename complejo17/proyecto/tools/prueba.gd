@@ -11,6 +11,7 @@ var sin_vista := false
 var celdas := 0
 func _ready() -> void:
 	OS.set_environment("C17_PRUEBA", "1"); var a := OS.get_cmdline_user_args(); var modo := a[0] if a.size() else "a"; seed(int(a[1]) if a.size() > 1 else 7); process_mode = Node.PROCESS_MODE_ALWAYS
+	if modo == "v": RenderingServer.render_loop_enabled = false # solo con --fixed-fps; se vuelve a encender en foto()
 	P = Principal.new(); add_child(P); while P.estado != Principal.TITULO: await get_tree().process_frame
 	J = P.jugador; M = P.mundo; P.nueva(); while not P.jugando(): await get_tree().physics_frame
 	await espera(9.0); print("inicio ", J.global_position)
@@ -20,6 +21,8 @@ func _ready() -> void:
 			var ln := a[2].split_floats(","); for i in 24: var q := Vector3(ln[0], ln[1], ln[2]).lerp(Vector3(ln[3], ln[4], ln[5]), i / 23.0); var y := _alt(q.x, q.z, q.y); var s := CapsuleShape3D.new(); s.radius = 0.27; s.height = 1.3; var pq := PhysicsShapeQueryParameters3D.new(); pq.shape = s; pq.collision_mask = 1; pq.exclude = [J.get_rid()]; pq.transform.origin = Vector3(q.x, y + 1.02, q.z); print(q, " y ", y, " ", _libre(q.x, q.z, y), " ", M.get_world_3d().direct_space_state.intersect_shape(pq, 8).map(func(h): return [h.collider.name, h.collider.get_parent().name, h.collider.get_meta_list()]))
 		"a", "b": await camino(modo)
 		"p": puertas_libres()
+		"e": await sucesos()
+		"v": await capturas(a[2])
 		"g": await guardado()
 	var c := {}; for k in P.director.log: c[k] = c.get(k, 0) + 1
 	print("sucesos ", c); print("tiempo de juego ", int(Partida.tiempo), " s"); print("FALLO" if fallo else "OK"); get_tree().quit(1 if fallo else 0)
@@ -226,3 +229,48 @@ func puertas_libres() -> void:
 		for l in [-1.0, 1.0]:
 			var c := p.to_global(Vector3(0, 0, l * 0.62)); var y := _alt(c.x, c.z, p.global_position.y); var s := CapsuleShape3D.new(); s.radius = 0.27; s.height = 1.3; var q := PhysicsShapeQueryParameters3D.new(); q.shape = s; q.collision_mask = 1; q.transform.origin = Vector3(c.x, y + 1.02, c.z)
 			for h in M.get_world_3d().direct_space_state.intersect_shape(q, 8): if not h.collider is AnimatableBody3D: print("tapada ", id, " lado ", l, " ", h.collider.get_parent().name, " ", h.collider.get_meta_list())
+
+## cada suceso debe poder ocurrir en algun sitio del sector que le corresponde
+func sucesos() -> void:
+	Partida.marca("linterna"); Partida.marca("asc_todavia"); Partida.energia = 2; Partida.tiempo = 900; M.puertas.medicina.bloqueada = false; for id in M.puertas: if not M.puertas[id].fija: Partida.puertas[id] = {"a": 0.0, "s": 1.0, "b": M.puertas[id].bloqueada}
+	for id in Plano.orden: Partida.salas[id] = 1
+	var hecho := {}; var pend := Director.SUCESOS.keys(); pend.erase("nada")
+	for vuelta in 2:
+		for id in Plano.orden:
+			if id == "ELV": continue
+			var c := M.centro(id); if id == "EXT": c = Vector3(0, 1, 16)
+			var y: float = Plano.salas[id].y; J.coloca(Vector3(c.x, y + 0.05, c.z), Vector2(randf() * TAU, 0)); await espera(0.4); P.director._t += 60
+			for k in pend.duplicate():
+				if not Plano.salas[id].sector in Director.SUCESOS[k][2]: continue
+				if P.director.lanza(k): hecho[k] = id; pend.erase(k); await espera(0.5 if k != "silueta" else 8.0); if k == "silueta": print("   silueta activa ", P.director.pres.activa, " ", P.director.pres.position if P.director.pres.activa else "")
+				if k == "ascensor" and hecho.has(k): await espera(1.0)
+	print("ocurren ", hecho); if pend.size(): print("!! nunca ocurren ", pend); fallo = true
+	await espera(6.0)
+
+func foto(n: String) -> void:
+	RenderingServer.render_loop_enabled = true; for i in 5: await get_tree().process_frame
+	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg("%s_%s.jpg" % [OS.get_environment("FOTOS"), n], 0.9); RenderingServer.render_loop_enabled = false
+func quieto(t: float) -> void: # avanza el juego sin dibujar
+	RenderingServer.render_loop_enabled = false; await espera(t)
+func capturas(que: String) -> void:
+	match que:
+		"ui":
+			await foto("a_inicio"); for k in ["linterna", "llave_oficina", "fusible", "oso"]: M.objetos[k].usar(J, -1)
+			P.pausa(); await foto("b_pausa"); for i in 4: P.ui._pest = i; P.ui.abre_ajustes(P.ui.abre_pausa); await foto("c_ajustes%d" % i)
+			P.reanuda(); M.objetos.n_pasillo.usar(J, -1); await foto("d_doc"); P.cierra_doc(); P.alterna_inventario(); await foto("e_inv"); P.cierra_menu(); Partida.energia = 1; M.objetos.teclado.usar(J, -1); await foto("f_teclado"); P.cierra_menu()
+		"perfiles":
+			Ajustes.v.resolucion_auto = false; M.objetos.linterna.usar(J, -1); Partida.energia = 2
+			for c in 3:
+				Ajustes.v.calidad = c; P._ajuste("calidad"); var li := ""
+				for e in [["exterior", 0.4, 40, 0.0], ["recepcion", 4, 10, 0.7], ["pasillo", -6, -16.2, 1.57], ["teatro", 0, -37, 0.0]]:
+					J.coloca(Vector3(e[1], 0.05, e[2]), Vector2(e[3], 0)); await quieto(0.5); RenderingServer.render_loop_enabled = true; for i in 3: await get_tree().process_frame
+					var t := Time.get_ticks_usec(); for i in 10: await get_tree().process_frame
+					li += "%s %.0f ms %d llam %dk tri | " % [e[0], (Time.get_ticks_usec() - t) / 10000.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000]
+				printerr("ERROR perfil ", ["bajo", "medio", "alto"][c], ": ", li, " vram ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576, " MB")
+				await foto("p_%d" % c)
+			var t0 := Time.get_ticks_usec(); RenderingServer.render_loop_enabled = false; for i in 600: await get_tree().process_frame
+			printerr("ERROR logica por cuadro %.2f ms" % ((Time.get_ticks_usec() - t0) / 600000.0))
+		"titulo": P.al_menu(); await quieto(5.0); await foto("g_titulo"); P.ui.abre_creditos(); await foto("h_creditos")
+		"juego":
+			for k in ["linterna", "llave_oficina"]: M.objetos[k].usar(J, -1)
+			J.coloca(Vector3(2, 0.05, 9), Vector2(0.3, 0)); await quieto(2.0); await foto("i_rec"); J.coloca(Vector3(0, 0.05, -4), Vector2(0, 0)); await quieto(2.0); await foto("j_pas"); P.ui.subtitulo("Atención. Las actividades terminan a las diecinueve horas.", 5); Ajustes.v.tactil = "si"; P.ui._aplica(); await quieto(0.3); await foto("k_tactil"); P._final(); await quieto(4.5); await foto("l_final"); get_tree().quit()

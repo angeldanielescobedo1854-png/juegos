@@ -211,7 +211,7 @@ static func _rec() -> void:
 	C("A1", "N", 3.6, 1.75, "c_actividades", 1.25); C("A1", "N", 10.6, 1.6, "c_sectores", 0.8, {"id": "directorio"}); C("A1", "W", 10.2, 1.7, "c_conocemos", 0.75, {"rz": 1.2})
 	C("A1", "N", 8.0, 2.55, "p_medicina", 0.01); C("A1", "S", 13.0, 0.6, "mancha", 1.4); C("A1", "E", 1.0, 2.7, "chorreo", 1.0); C("A1", "W", 1.2, 3.0, "chorreo", 1.5)
 	OP("i_a1", "interruptor", "A1", "E", 10.3, 1.25)
-	O("linterna", "coger", "A1", 12.35, 1.1, 4.9, 200, {"modelo": "linterna", "nombre": "Linterna", "desc": "Estaba encendida. Las pilas son nuevas."})
+	O("linterna", "coger", "A1", 12.35, 1.13, 4.9, 250, {"modelo": "linterna_t", "nombre": "Linterna", "desc": "Estaba encendida. Las pilas son nuevas."})
 	O("visitas", "nota", "A1", 12.3, 1.108, 5.7, -90, {"img": "n_visitas", "nombre": "Registro de visitas", "w": 0.36})
 	OP("dib1", "dibujo", "A1", "N", 5.2, 1.35, {"img": "d_1", "nombre": "Dibujo: la casa", "w": 0.42, "rz": -3.0})
 	OP("ascensor_b0", "llamar", "A1", "N", 14.45, 1.2)

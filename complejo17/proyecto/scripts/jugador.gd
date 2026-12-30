@@ -47,15 +47,15 @@ func _ready() -> void:
 	cam = Camera3D.new(); cam.near = 0.04; cam.far = 130; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; cam.top_level = true; add_child(cam); cam.current = true
 	linterna = SpotLight3D.new(); linterna.spot_range = 17; linterna.spot_angle = 38; linterna.spot_angle_attenuation = 2.4; linterna.light_cull_mask = 1; linterna.spot_attenuation = 1.15; linterna.light_energy = 0.0; linterna.light_color = Color(1.0, 0.93, 0.80); linterna.light_specular = 0.35; linterna.shadow_bias = 0.04; linterna.shadow_normal_bias = 1.2; linterna.shadow_blur = 1.2; linterna.position = Vector3(0.20, -0.20, -0.05); linterna.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; cam.add_child(linterna)
 	relleno = OmniLight3D.new(); relleno.omni_range = 7.0; relleno.omni_attenuation = 0.8; relleno.light_energy = 0.0; relleno.light_color = Color(1, 0.92, 0.8); relleno.light_specular = 0.0; relleno.position = Vector3(0, 0.1, 0.1); cam.add_child(relleno)
-	mano_r = Node3D.new(); cam.add_child(mano_r); var m := _parte("mano_agarra", mano_r); var g := _parte("manga", mano_r); var l := _parte("linterna", mano_r)
-	m.rotation = Vector3(0, 0, 0.35); g.rotation.z = 0.35
-	var ab: AABB = l.mesh.get_aabb(); var eje := ab.size.max_axis_index(); var e := 0.21 / ab.size[eje]; l.scale = Vector3.ONE * e; l.set_meta("eje", eje)
-	if eje == Vector3.AXIS_X: l.rotation.y = PI * 0.5
-	elif eje == Vector3.AXIS_Y: l.rotation.x = -PI * 0.5
-	l.position = Vector3(0.004, -0.032, -0.095) - l.basis * ab.get_center()
+	mano_r = Node3D.new(); cam.add_child(mano_r); var m := _parte("mano_agarra", mano_r); var g := _parte("manga", mano_r); var l := Modelos.nodo("linterna_t")
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; l.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; l.layers = 2; mano_r.add_child(l); _puno = [m, g]; agarre(72, 152, -14)
 	mano_l = Node3D.new(); cam.add_child(mano_l); var m2 := _parte("mano_abre", mano_l); m2.scale.x = -1; m2.rotation.z = -0.5; _parte("manga", mano_l); mano_l.visible = false; mano_r.visible = false
 
 var _bajo := 0.0
+var _puno := []
+## coloca el puno alrededor del tubo: giro, alabeo y caida del antebrazo en grados
+func agarre(gy: float, al: float, ca: float) -> void:
+	var b := Basis(Vector3.UP, deg_to_rad(gy)) * Basis(Vector3.RIGHT, deg_to_rad(ca)) * Basis(Vector3.BACK, deg_to_rad(al)); for n in _puno: n.transform = Transform3D(b, -(b * Vector3(-0.008, -0.030, -0.062)))
 func _parte(k: String, p: Node3D) -> MeshInstance3D:
 	var n := Modelos.nodo(k); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; n.layers = 2; p.add_child(n)
 	# las manos toman la luz de la sala donde esta el jugador, no la de su propio origen

@@ -75,7 +75,7 @@ func subtitulo(t: String, seg: float) -> void:
 func _destello() -> void: var t := create_tween(); t.tween_property(_guarda, "modulate:a", 0.8, 0.3); t.tween_interval(0.9); t.tween_property(_guarda, "modulate:a", 0.0, 0.8)
 
 func _aplica() -> void:
-	var m := lente.material as ShaderMaterial; m.set_shader_parameter("grano", 0.045 if Ajustes.v.grano else 0.0); m.set_shader_parameter("usa_pantalla", Ajustes.v.desenfoque and Ajustes.v.calidad > 0); m.set_shader_parameter("vineta", 0.55); _sub.add_theme_font_size_override("font_size", int(22 * Ajustes.v.tam_sub)); tactil.visible = Ajustes.tactil(); _tecla.visible = not Ajustes.tactil()
+	var m := lente.material as ShaderMaterial; m.set_shader_parameter("grano", 0.045 if Ajustes.v.grano else 0.0); m.set_shader_parameter("usa_pantalla", Ajustes.v.desenfoque and Ajustes.v.calidad > 0); m.set_shader_parameter("vineta", 0.55); _sub.add_theme_font_size_override("font_size", int(22 * Ajustes.v.tam_sub)); get_window().content_scale_factor = 1.28 if Ajustes.tactil() else 1.0; tactil.visible = Ajustes.tactil(); _tecla.visible = not Ajustes.tactil()
 
 func _process(_dt: float) -> void:
 	if P == null or P.jugador == null: return

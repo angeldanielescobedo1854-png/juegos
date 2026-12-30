@@ -1,0 +1,56 @@
+# COMPLEJO N.º 17 — LAS INSTALACIONES
+
+Terror psicológico en primera persona. Una residencia vacía desde 1979, una carta que te invita a volver y un recuento que no cuadra.
+Hecho con Godot 4.5 y GDScript (renderizador *Compatibility*). Tiene dos finales.
+
+## Jugar
+
+- **Navegador:** abre `index.html` desde un servidor web (GitHub Pages sirve). No funciona con doble clic, porque los navegadores no cargan WebAssembly desde `file://`.
+- **Local:** `python3 -m http.server` en esta carpeta y entra en `http://localhost:8000`.
+- **Desde Godot:** abre `proyecto/project.godot`.
+
+| Acción | Teclado y ratón | Mando |
+|---|---|---|
+| Moverse / mirar | WASD / ratón | palancas |
+| Usar | E | A |
+| Linterna | F | Y |
+| Correr | Mayús | L3 |
+| Agacharse | Ctrl o C | B |
+| Inventario | Tab o I | Atrás |
+| Pausa | Esc o P | Menú |
+
+En móvil: palanca a la izquierda, mirar a la derecha y botones que se pueden mover, escalar y atenuar en *Ajustes › Táctil*.
+
+## Cómo está hecho (`proyecto/scripts`)
+
+| Archivo | Qué hace |
+|---|---|
+| `plano.gd` | El edificio entero como datos: salas, puertas, luces, muebles y objetos |
+| `constructor.gd`, `malla.gd`, `modelos.gd`, `materiales.gd` | Convierten el plano en geometría |
+| `mundo.gd` | Montaje, visibilidad por salas y puertas, luces, niebla, calidad |
+| `jugador.gd`, `tactil.gd` | Movimiento, cámara, linterna, manos, controles táctiles |
+| `interactivo.gd`, `puerta.gd`, `ascensor.gd` | Objetos, puzles, puertas, montacargas |
+| `director.gd`, `presencia.gd` | Director de tensión (30 sucesos) y la figura |
+| `sonido.gd` | Ambientes, sonido espacial que se propaga por las puertas, voces, música |
+| `partida.gd`, `ajustes.gd` | Guardado y configuración |
+| `interfaz.gd`, `visor.gd`, `principal.gd` | Menús, inventario, examen de objetos, estados y finales |
+
+La iluminación está horneada con una herramienta propia (`tools/hornear.cpp`). Tras cambiar `plano.gd`: `tools/luz.sh <godot> <carpeta temporal>`.
+
+Exportar todo: `tools/exporta.sh <godot> <salida>` (para Android hacen falta el SDK y las variables `GODOT_ANDROID_KEYSTORE_RELEASE_*`).
+
+## Pruebas
+
+Un jugador automático recorre la partida andando, abriendo puertas y resolviendo los puzles:
+
+```
+godot --headless --fixed-fps 60 --path proyecto res://tools/prueba.tscn -- a   # final principal
+godot --headless --fixed-fps 60 --path proyecto res://tools/prueba.tscn -- b   # final alternativo
+godot --headless --fixed-fps 60 --path proyecto res://tools/prueba.tscn -- e   # los sucesos, uno a uno
+godot --headless --fixed-fps 60 --path proyecto res://tools/prueba.tscn -- g   # guardar y cargar
+```
+
+## Créditos
+
+Modelos y texturas: Poly Haven (CC0). Tipografías: SIL Open Font License. Voces de megafonía: síntesis (ElevenLabs). Motor: Godot Engine (MIT).
+Edificio, iluminación, documentos, efectos y música: hechos para este juego. Lugares y personas ficticios.
