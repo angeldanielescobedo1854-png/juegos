@@ -53,13 +53,6 @@ func _ready() -> void:
 
 var _bajo := 0.0
 var alabeo := 0.0            # inclinacion lateral de la cabeza; solo la usa el modo VR
-var sigue_cuerpo := false    # modo VR: la altura de la camara es la del movil
-var por_cuerpo := false      # agachado porque se ha agachado el jugador, no por el boton
-var cuerpo := 0.0            # metros respecto a estar de pie
-var alto_vr: float:          # altura de los ojos estando de pie en el modo VR
-	get: return clampf(Ajustes.v.vr_altura, 140.0, 200.0) * 0.01
-var asoma := Vector3.ZERO    # modo VR: lo que se aparta la cabeza del centro del cuerpo
-var _tope := ALTO - 0.12     # lo mas alto que pueden estar los ojos en VR: boton de agacharse o techo bajo
 var _puno := []
 ## coloca el puno alrededor del tubo: giro, alabeo y caida del antebrazo en grados
 func agarre(gy: float, al: float, ca: float) -> void:
@@ -109,8 +102,6 @@ func _physics_process(dt: float) -> void:
 	var quiere: bool = agacha_tactil or (Input.is_action_pressed("agachar") and not Ajustes.v.agachar_fijo)
 	if quiere != agachado: if quiere or _cabe(): agachado = quiere
 	var h := BAJO if agachado else ALTO; capsula.height = move_toward(capsula.height, h, dt * 3.2); _cs.position.y = capsula.height * 0.5; ojos = capsula.height - 0.12
-	if sigue_cuerpo: _tope = move_toward(_tope, alto_vr + 0.3 if not agachado or por_cuerpo and _cabe() else BAJO - 0.12, dt * 3.2)
-	else: _tope = ojos
 	var corre: bool = (Input.is_action_pressed("correr") or corre_tactil or Ajustes.v.correr_fijo) and not agachado and ent.y < 0.2
 	var v := (AGACHA if agachado else (CORRE if corre else ANDA)) * minf(ent.length(), 1.0); var dir := (Basis(Vector3.UP, guinada) * Vector3(ent.x, 0, ent.y)).normalized() * v
 	var ac := 9.0 if ent != Vector2.ZERO else 11.0; velocity.x = lerpf(velocity.x, dir.x, 1.0 - exp(-ac * dt)); velocity.z = lerpf(velocity.z, dir.z, 1.0 - exp(-ac * dt))
@@ -165,14 +156,7 @@ func _camara(dt: float) -> void:
 	var vel := Vector2(velocity.x, velocity.z).length(); var f := clampf(vel / ANDA, 0.0, 1.5) * float(Ajustes.v.balanceo); _sacudida = _sacudida.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * dt)); _desv = _desv.lerp(Vector3.ZERO, 1.0 - exp(-5.0 * dt))
 	var res := sin(Time.get_ticks_msec() * 0.0014) * 0.0022 * float(Ajustes.v.balanceo); var o := Vector3(cos(_balance) * 0.011 * f, -absf(sin(_balance)) * 0.024 * f + res, 0)
 	_bajo = lerpf(_bajo, 0.0, 1.0 - exp(-11.0 * dt)); p.y += _bajo
-	cam.global_transform = Transform3D(Basis(Vector3.UP, guinada) * Basis(Vector3.RIGHT, cabeceo) * Basis.from_euler(Vector3(_sacudida.x + _desv.x, _sacudida.y, cos(_balance) * 0.0022 * f + alabeo)), p + Vector3(0, minf(_tope, alto_vr + cuerpo) if sigue_cuerpo else ojos, 0) + _asomado(p) + Basis(Vector3.UP, guinada) * o)
-
-## la cabeza se asoma lo que se asome el jugador, pero no atraviesa las paredes
-func _asomado(p: Vector3) -> Vector3:
-	var l := asoma.length(); if not sigue_cuerpo or l < 0.001 or not is_inside_tree(): return Vector3.ZERO
-	var de := p + Vector3(0, minf(_tope, alto_vr + cuerpo), 0); var u := asoma / l
-	var q := PhysicsRayQueryParameters3D.create(de, de + u * (l + 0.18), 1, [get_rid()]); var c := get_world_3d().direct_space_state.intersect_ray(q)
-	return u * (l if c.is_empty() else clampf(de.distance_to(c.position) - 0.18, 0.0, l))
+	cam.global_transform = Transform3D(Basis(Vector3.UP, guinada) * Basis(Vector3.RIGHT, cabeceo) * Basis.from_euler(Vector3(_sacudida.x + _desv.x, _sacudida.y, cos(_balance) * 0.0022 * f + alabeo)), p + Vector3(0, ojos, 0) + Basis(Vector3.UP, guinada) * o)
 
 func _luz(dt: float) -> void:
 	var on := encendida and Partida.m("linterna") and not mundo.modo_f_final; var k := 1.0
