@@ -220,6 +220,6 @@ func carga(p: float) -> void:
 # final
 func tarjeta(t: String, seg: float, f: Font = null, n := 26) -> void:
 	var c := Control.new(); c.set_anchors_preset(Control.PRESET_FULL_RECT); c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for m in ([[0.06, 0.44], [0.56, 0.94]] if P.vr.toca() else [[0.0, 1.0]]): # en VR, el mismo texto para cada ojo
+	for m in ([[0.135, 0.475], [0.525, 0.865]] if P.vr.toca() else [[0.0, 1.0]]): # en VR, el mismo texto para cada ojo
 		var l := _l(t, f if f else fm, n if not P.vr.toca() else int(n * 0.72)); l.set_anchors_preset(Control.PRESET_FULL_RECT); l.anchor_left = m[0]; l.anchor_right = m[1]; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; c.add_child(l)
 	c.modulate.a = 0; raiz.add_child(c); var w := create_tween(); w.tween_property(c, "modulate:a", 1.0, 1.2); w.tween_interval(seg); w.tween_property(c, "modulate:a", 0.0, 1.2); await w.finished; c.queue_free(); await get_tree().create_timer(0.7).timeout

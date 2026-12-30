@@ -2,11 +2,16 @@ class_name ModoVR extends Node
 ## Modo VR para visores moviles: dos camaras paralelas y seguimiento de la cabeza con los sensores del telefono.
 ## Es una capa aparte: con el modo apagado no hay vistas, ni sensores activos, ni nada que cambie el juego.
 ##
-## Proyeccion: cada ojo usa un frustum simetrico y cuadrado cuyo eje cae en el centro de su circulo. Asi lo que esta en el
-## infinito queda en el mismo punto de ambos circulos y la profundidad sale solo de la distancia entre camaras (1 unidad = 1 m).
+## Proyeccion: cada ojo llena su mitad de la pantalla. El centro de la lente no es el de la mitad: queda hacia la nariz, por eso
+## el frustum es asimetrico (mas campo hacia fuera). Las dos camaras son paralelas, asi que lo que esta en el infinito cae en el
+## centro de ambas lentes y la profundidad sale solo de la distancia entre camaras (1 unidad = 1 m).
 signal estado_cambiado
 enum {APAGADO, PERMISO, PROBANDO, ENCENDIDO}
-const CAMPO := 90.0          # grados que abarca cada circulo
+const FOCO := 0.8            # media altura de pantalla / distancia a la lente
+const K1 := 0.441            # distorsion de la lente (visor Cardboard)
+const K2 := 0.156
+const LENTE := 0.61          # centro de la lente dentro de cada mitad, contando desde fuera
+const NITIDEZ := 0.8         # resolucion de cada ojo respecto a la pantalla en el centro
 const CAMPO_CABEZA := 104.0  # la camara central solo decide que salas son visibles: algo mas ancha que los ojos
 const PRUEBA_SEG := 2.0
 const TEXTO_M := 1.6         # distancia aparente de los textos
@@ -21,6 +26,7 @@ var _ojo: Array[TextureRect] = []
 var _tex: Array[Control] = []
 var _panel: Control
 var _d := 0.0
+var _zona := Rect2()
 var _t := 0.0
 var _web := false
 var _q := Quaternion.IDENTITY       # movil -> mundo
@@ -143,10 +149,10 @@ func _muestra() -> void:
 	vista = true; _panel = ColorRect.new(); _panel.color = Color.BLACK; _panel.set_anchors_preset(Control.PRESET_FULL_RECT); _panel.mouse_filter = Control.MOUSE_FILTER_IGNORE; P.ui.raiz.add_child(_panel); P.ui.raiz.move_child(_panel, 0)
 	for i in 2:
 		var s := SubViewport.new(); s.render_target_update_mode = SubViewport.UPDATE_ALWAYS; s.gui_disable_input = true; s.size = Vector2i(64, 64); add_child(s); _sv.append(s)
-		var c := Camera3D.new(); c.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; c.keep_aspect = Camera3D.KEEP_HEIGHT; c.fov = CAMPO; s.add_child(c); c.current = true; _cam.append(c)
+		var c := Camera3D.new(); c.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; c.keep_aspect = Camera3D.KEEP_HEIGHT; s.add_child(c); c.current = true; _cam.append(c)
 		var t := TextureRect.new(); t.texture = s.get_texture(); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_SCALE; t.mouse_filter = Control.MOUSE_FILTER_IGNORE; var m := ShaderMaterial.new(); m.shader = load("res://shaders/ojo.gdshader"); t.material = m; _panel.add_child(t); _ojo.append(t)
 		var o := Control.new(); o.mouse_filter = Control.MOUSE_FILTER_IGNORE; o.draw.connect(_dibuja.bind(i)); _panel.add_child(o); _tex.append(o)
-	P.ui.tactil.suelta_todo(); _enlaza = true; _d = 0.0; get_viewport().disable_3d = true; P.ui._aplica(); _coloca_ojos()
+	P.ui.tactil.suelta_todo(); _enlaza = true; _zona = Rect2(); get_viewport().disable_3d = true; P.ui._aplica(); _coloca_ojos()
 
 func _oculta() -> void:
 	if not vista: return
@@ -157,23 +163,29 @@ func _oculta() -> void:
 func _coloca_ojos() -> void:
 	if not vista: return
 	var j := P.jugador; var r := P.ui.raiz.size; var pv := get_viewport(); j.cam.fov = CAMPO_CABEZA
-	# circulos: mismo diametro, cada uno en el centro exacto de su mitad
-	var d := minf(r.x * 0.5, r.y) * 0.98
-	if not is_equal_approx(d, _d) or not is_equal_approx(_ojo[1].position.x, r.x * 0.75 - d * 0.5) or not is_equal_approx(_ojo[1].position.y, (r.y - d) * 0.5):
-		_d = d
-		for i in 2: _ojo[i].size = Vector2(d, d); _ojo[i].position = Vector2(r.x * (0.25 + 0.5 * i) - d * 0.5, (r.y - d) * 0.5); _tex[i].size = _ojo[i].size; _tex[i].position = _ojo[i].position
-	var px := maxi(roundi(d * get_window().size.x / maxf(r.x, 1.0) * P._escala * 0.5) * 2, 64)
+	# zona util: toda la pantalla, salvo proporciones extremas
+	var zona := Vector2(minf(r.x, r.y * 2.4), minf(r.y, r.x / 1.6)); var ini := (r - zona) * 0.5; var mitad := Vector2(zona.x * 0.5, zona.y); var u := zona.y * 0.5
+	var fuera := lente(mitad.x * LENTE / u * FOCO); var dentro := lente(mitad.x * (1.0 - LENTE) / u * FOCO); var alto := lente(FOCO)
+	if _zona != Rect2(ini, zona):
+		_zona = Rect2(ini, zona); _d = zona.y
+		for i in 2:
+			var cx := mitad.x * (LENTE if i == 0 else 1.0 - LENTE); var m: ShaderMaterial = _ojo[i].material
+			_ojo[i].position = ini + Vector2(mitad.x * i, 0); _ojo[i].size = mitad; _tex[i].size = Vector2(_d, _d); _tex[i].position = _ojo[i].position + Vector2(cx - u, 0)
+			m.set_shader_parameter("medida", mitad); m.set_shader_parameter("centro", Vector2(cx, u)); m.set_shader_parameter("unidad", u); m.set_shader_parameter("foco", FOCO); m.set_shader_parameter("k", Vector2(K1, K2)); m.set_shader_parameter("borde", Vector3(fuera, dentro, alto) if i == 0 else Vector3(dentro, fuera, alto))
+	var den: float = u / FOCO * get_window().size.x / maxf(r.x, 1.0) * P._escala * NITIDEZ; var px := Vector2i(maxi(roundi((fuera + dentro) * den), 64), maxi(roundi(2.0 * alto * den), 64))
 	var sep: float = clampf(Ajustes.v.vr_ipd, 55.0, 75.0) * 0.001; var quieto: bool = get_tree().paused or P.ui.menu != null
 	for i in 2:
-		if _sv[i].size.x != px: _sv[i].size = Vector2i(px, px)
+		if _sv[i].size != px: _sv[i].size = px
 		_sv[i].msaa_3d = pv.msaa_3d; _sv[i].mesh_lod_threshold = pv.mesh_lod_threshold; _sv[i].positional_shadow_atlas_size = mini(pv.positional_shadow_atlas_size, 1024)
 		_sv[i].render_target_update_mode = SubViewport.UPDATE_DISABLED if quieto else SubViewport.UPDATE_ALWAYS
-		_cam[i].near = j.cam.near; _cam[i].far = j.cam.far
+		var n := j.cam.near; _cam[i].set_frustum(2.0 * alto * n, Vector2((dentro - fuera) * (0.5 if i == 0 else -0.5) * n, 0), n, j.cam.far)
 		_cam[i].global_transform = j.cam.global_transform.translated_local(Vector3((float(i) - 0.5) * sep, 0, 0)) # paralelas: misma orientacion
 		_tex[i].queue_redraw()
 
 ## desplazamiento en pantalla de algo situado a z metros, para que los textos no se vean dobles
-func disparidad(z: float) -> float: return Ajustes.v.vr_ipd * 0.0005 / z / tan(deg_to_rad(CAMPO * 0.5)) * _d * 0.5
+func disparidad(z: float) -> float: return Ajustes.v.vr_ipd * 0.0005 / z / FOCO * _d * 0.5
+## tangente del angulo que se ve, a traves de la lente, en un punto de la pantalla
+static func lente(x: float) -> float: return x * (1.0 + x * x * (K1 + K2 * x * x))
 
 func _dibuja(i: int) -> void:
 	if get_tree().paused or P.ui.menu != null or P.estado != Principal.JUEGO: return

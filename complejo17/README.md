@@ -23,7 +23,7 @@ En móvil: palanca a la izquierda, mirar a la derecha y botones que se pueden mo
 
 ### Modo VR (visores en los que se mete el móvil)
 
-*Ajustes › VR › Modo VR*. Divide la pantalla en dos círculos, uno por ojo, y la cabeza dirige la mirada con el giroscopio. *Separación de ojos* va de 55 a 75 mm (63 de fábrica).
+*Ajustes › VR › Modo VR*. Divide la pantalla en dos vistas de borde curvo, una por ojo, con la corrección de lente de los visores tipo Cardboard, y la cabeza dirige la mirada con el giroscopio. *Separación de ojos* va de 55 a 75 mm (63 de fábrica).
 Al entrar en la partida, mira al frente durante la cuenta atrás para calibrar. Para abrir el menú, mantén un dedo en la pantalla.
 Por ahora solo controla la mirada: para caminar hace falta un mando o teclado conectado al móvil. En navegador, los sensores solo funcionan con `https`.
 
