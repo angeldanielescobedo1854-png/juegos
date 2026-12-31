@@ -11,6 +11,8 @@ node test/navegador.cjs   # prueba integral (necesita playwright)
 BT=<build-tools> PLAT=<android.jar> sh android/construir.sh   # APK
 ```
 
+Choques: 64 nodos alrededor de la carrocería reciben fuerzas elastoplásticas a 240 Hz; de ahí salen el rebote, el giro y la abolladura, y con ella los daños de motor, suspensión, dirección, llantas, cristales y luces. Se acumulan durante la sesión; en pausa, "Estado del vehículo" los muestra y permite reparar.
+
 | Control | Acción |
 |---|---|
 | RT / LT | Acelerar / frenar (analógicos); detenido, mantener LT da reversa |
@@ -27,9 +29,9 @@ En el teléfono: tocar pausa o elige la opción que miras; mantener pulsado cent
 
 - `src/vr` lentes, estéreo y seguimiento de cabeza
 - `src/input` mando
-- `src/physics` vehículo y colisiones
+- `src/physics` vehículo, contactos (`crash`), daños (`damage`) y objetos sueltos (`props`)
 - `src/world` red de carreteras (`track`), generación por trozos (`gen`, `worker`), carga y descarga (`stream`), terreno, vegetación, ciudad, cielo
-- `src/cars` autos y tráfico
+- `src/cars` autos, deformación en GPU (`deform`) y tráfico
 - `src/ui`, `src/audio`, `src/core`, `src/main.js`
 - `android` envoltorio nativo con el sensor de rotación
 

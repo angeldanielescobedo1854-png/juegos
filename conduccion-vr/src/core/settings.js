@@ -4,7 +4,7 @@ export const DEFAULTS = {
   car: 'ferrari', color: 0, scenario: 'montana', sky: 'atardecer', cycle: false, traffic: 4, assists: 1, manual: false,
   vr: { stereo: true, ipd: 63, lensSep: 0, vShift: 0, zoom: 1, converge: 0, k: 1, chroma: true, smooth: 0.35, headAmp: 1, brightness: 1 },
   pad: { tilt: true, tiltMax: 45, tiltInv: false, tiltZero: 0, swapTriggers: false, deadzone: 0.08, steerGain: 1, linearity: 1.6, vibration: true, map: null },
-  quality: 'media', ver: 3, res: 1, dynamicRes: true, volume: 0.8, volOn: 0.8,
+  quality: 'media', ver: 3, res: 1, dynamicRes: true, volume: 0.8, damage: 'auto', crashCam: 1, volOn: 0.8,
 };
 // lite: sombreado ligero (difuso + ambiente del cielo), cabina recortada y sin sombras dinámicas
 export const QUALITY = {
@@ -18,4 +18,7 @@ const merge = (a, b) => { const o = { ...a }; for (const k in b) if (k in a) o[k
 const old = () => { const o = JSON.parse(localStorage.getItem(KEY)) || {}; if (!(o.ver >= 2) && o.quality !== 'baja') delete o.quality; if (!(o.ver >= 3)) { if (o.pad) { delete o.pad.map; delete o.pad.swapTriggers; } delete o.ver; } return o; };
 export const S = (() => { try { return merge(DEFAULTS, old()); } catch { return merge(DEFAULTS, {}); } })();
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* sin almacenamiento */ } };
+/** Calidad de daños: número de partículas y objetos vivos, y detalle de los pliegues */
+export const DAMAGE = { baja: { name: 'Baja', parts: 70, props: 16, fold: .55 }, media: { name: 'Media', parts: 150, props: 28, fold: .9 }, alta: { name: 'Alta', parts: 320, props: 48, fold: 1 } };
+export const dmgQ = () => DAMAGE[S.damage] || DAMAGE[S.quality === 'baja' ? 'baja' : S.quality === 'media' ? 'media' : 'alta'];
 export const Q = () => QUALITY[S.quality] || QUALITY.media;

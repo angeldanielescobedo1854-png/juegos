@@ -2,6 +2,7 @@
 // niebla con altura en espacio de pantalla, luminarias, faros y normales empaquetadas.
 import * as THREE from 'three';
 import { Q } from './settings.js';
+import { DEF, DEF_MAIN } from '../cars/deform.js';
 export const LAMPS = 6;
 // ruido precalculado: una lectura de textura en vez de cuatro funciones hash
 const noi = (() => { const n = 256, d = new Uint8Array(n * n); let a = 9871; for (let i = 0; i < d.length; i++) { a = Math.imul(a ^ a >>> 15, a | 1); a ^= a + Math.imul(a ^ a >>> 7, a | 61); d[i] = (a ^ a >>> 14) & 255; a = a + 0x6D2B79F5 | 0; } const t = new THREE.DataTexture(d, n, n, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; })();
@@ -34,15 +35,15 @@ const patchKeys = new WeakMap();
 /** Parchea un material estándar. o: {key, vPars, vMain, fPars, fMap, fRough, fNormal, fLights, fEmissive, uniforms, packed, lamps, car} */
 export function fx(mat, o = {}) {
   if (patchKeys.has(mat)) return mat;
-  const key = 'fx' + (o.key || '') + (o.packed ? 'p' : '') + (o.lamps ? 'l' : '') + (o.car ? 'c' : '') + (o.world ? 'w' : '');
+  const key = 'fx' + (o.key || '') + (o.packed ? 'p' : '') + (o.lamps ? 'l' : '') + (o.car ? 'c' : '') + (o.world ? 'w' : '') + (o.dmg ? 'd' : '');
   patchKeys.set(mat, key); mat.fog = false; const lite = mat.isMeshLambertMaterial, nl = lite ? 3 : LAMPS;
   const world = o.world || o.lamps;
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, G, o.uniforms || {});
-    s.vertexShader = s.vertexShader.replace('#include <fog_pars_vertex>', `varying vec3 vFogW;${world ? 'varying vec3 vWP;' : ''}\n${o.vPars || ''}`)
+    s.vertexShader = s.vertexShader.replace('#include <fog_pars_vertex>', `varying vec3 vFogW;${world ? 'varying vec3 vWP;' : ''}\n${o.vPars || ''}${o.dmg ? DEF : ''}`)
       .replace('#include <fog_vertex>', `vFogW=(vec4(mvPosition.xyz,0.)*viewMatrix).xyz;${world ? 'vWP=vFogW+cameraPosition;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.vMain || ''}`);
-    let f = s.fragmentShader.replace('#include <fog_pars_fragment>', `varying vec3 vFogW;${world ? 'varying vec3 vWP;' : ''}\n${COMMON}\n${o.car ? 'uniform float uCarSun,uCarAmb,uCarTun;' : ''}\n${o.fPars || ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.dmg ? 'transformed=dfP;' : ''}${o.vMain || ''}`); if (o.dmg) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + DEF_MAIN);
+    let f = s.fragmentShader.replace('#include <fog_pars_fragment>', `varying vec3 vFogW;${world ? 'varying vec3 vWP;' : ''}\n${COMMON}\n${o.car ? 'uniform float uCarSun,uCarAmb,uCarTun;' : ''}${o.dmg ? 'varying float vDm; uniform vec4 uLb,uCr; uniform vec2 uCc;' : ''}\n${o.fPars || ''}`)
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb=applyFog(gl_FragColor.rgb,vFogW);');
     if (o.fMap) f = f.replace('#include <map_fragment>', o.fMap);
     if (o.fRough && lite) f = f.replace('void main() {', 'const float roughness=.6;\nvoid main() {').replace('#include <specularmap_fragment>', o.fRough + '\n#include <specularmap_fragment>');

@@ -17,7 +17,7 @@ class Pool {
   }
 }
 export class Stream {
-  constructor(track, mats, city, group, solids, forest, q) {
+  constructor(track, mats, city, group, solids, forest, q, kit) {
     Object.assign(this, { t: track, M: mats, group, solids, forest, q }); this.items = new Map(); this.queue = []; this.done = []; this.inflight = 0; this.last = new THREE.Vector3(1e9, 0, 0); this.seq = 0; this.time = 0; this.stats = { made: 0, freed: 0, max: 0 }; this.v = [0, 0];
     this.R = { road: q.viewRoad, wood: Math.max(q.treeFar, 300), block: q.viewCity, split: q.viewRoad / 930 };
     const yaw = (a, i, m) => m.makeRotationY(a[i + 3]).setPosition(a[i], a[i + 1], a[i + 2]), metal = mats.metal, P = this.pools = {
@@ -25,6 +25,7 @@ export class Stream {
       pier: new Pool(group, [[new THREE.CylinderGeometry(1.1, 1.3, 1, 12, 1, true).translate(0, -.5, 0), mats.pave]], 4, (a, i, m) => m.makeScale(1, a[i + 3], 1).setPosition(a[i], a[i + 1], a[i + 2])), lamp: new Pool(group, city.lamp, 4, yaw, { far: 420, cast: true }), tlamp: new Pool(group, [[new THREE.BoxGeometry(.5, .08, 1.6), mats.emi]], 4, yaw), portal: new Pool(group, [[portal(4.1), mats.pave]], 4, yaw, { cast: true }), portalW: new Pool(group, [[portal(7.4), mats.pave]], 4, yaw, { cast: true }),
       house: new Pool(group, [[city.box, city.mat]], 9, (a, i, m, at, c) => { const low = a[i + 5] < 9 ? 3 : 0; m.compose(_p.set(a[i], a[i + 1] - low, a[i + 2]), _q.setFromAxisAngle(UP, a[i + 6]), _s.set(a[i + 3], a[i + 5] + low, a[i + 4])); at.iS.array.set([a[i + 3], a[i + 5] + low, a[i + 4]], c * 3); at.iD.array.set([a[i + 7], a[i + 8]], c * 2); }, { attr: { iS: 3, iD: 2 }, cast: true, order: 6 }),
       roof: new Pool(group, [[city.roofG, city.roof]], 9, (a, i, m) => { const h = a[i + 5] < 9 ? a[i + 4] * .36 : 0; m.compose(_p.set(a[i], a[i + 1] + a[i + 5] - .05, a[i + 2]), _q.setFromAxisAngle(UP, a[i + 6]), h ? _s.set(a[i + 3], h, a[i + 4]) : _s.set(0, 0, 0)); }, { cast: true, order: 6 }) };
+    for (const k in kit.g) P[k] = new Pool(group, [[kit.g[k], kit.mat]], 4, yaw, { far: k === 'cono' ? 160 : 230, cast: true });
     this.fillAt = new THREE.Vector3(1e9, 0, 0);
     this.segs = []; for (const e of track.edges) if (!e.city) for (let k = 0, n = segs(track, e); k < n; k++) { const [a, b] = segR(track, e, k), i = (a + b) >> 1; this.segs.push([track.x[i], track.z[i], (b - a) * DS / 2, e.id, k, 'r' + e.id + '_' + k]); }
     this.ports = track.edges.flatMap(e => (e.tu || []).flat().map(i => [track.x[i], track.z[i]])); this.start();
@@ -53,9 +54,9 @@ export class Stream {
     it.st = 'ok'; this.stats.made++; if (r.empty) { it.empty = true; return; } const M = this.M, objs = it.objs = [], mk = (m, mat, order, cast, recv = true, far = 0) => { if (!m) return; const g = new THREE.BufferGeometry(); for (const k in m) k === 'index' ? g.setIndex(new THREE.BufferAttribute(m.index, 1)) : g.setAttribute(k, new THREE.BufferAttribute(m[k], m[k].length / (m.position.length / 3))); if (!g.attributes.uv) g.setAttribute('uv', NOUV(m.position.length / 3)); g.computeBoundingSphere(); const o = new THREE.Mesh(g, mat); o.position.set(r.ox, 0, r.oz); o.updateMatrix(); o.matrixWorld.copy(o.matrix); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; o.renderOrder = order; o.far = far; o.castShadow = !!cast; o.receiveShadow = recv; this.group.add(o); objs.push(o); };
     if (it.kind === 'tile') { mk(r.ground, r.city ? M.groundC : M.ground, 8); for (const o of objs) o.visible = false; }
     else if (it.kind === 'road' || it.kind === 'node' || it.kind === 'cross') { mk(r.road, r.wide ? M.roadW : M.road, 5); mk(r.ground, r.city ? M.groundC : M.ground, 8); mk(r.metal, M.metal, 3, true, true, 420); mk(r.pave, M.pave, 3, true); for (const m of r.tunnel || []) mk(m, M.tunnel, 4, true, false); for (const m of r.lids || []) mk(m, M.ground, 8); mk(r.signs, M.sign, 4, true, true, 260); mk(r.boards, M.board, 4, true, true, 420); for (const k in r.inst) this.pools[k].set(it.key, r.inst[k]); if (r.houses?.length) { this.pools.house.set(it.key, r.houses); this.pools.roof.set(it.key, r.houses); } it.lamps = r.lamps?.length ? r.lamps : null; }
-    else if (it.kind === 'block') { if (r.houses?.length) this.pools.house.set(it.key, r.houses); } if (r.trees?.length) this.forest.set(it.key, r.trees); if (r.grass) this.forest.setGrass(it.key, r.grass); if (r.solids?.length) this.solids.put(it.key, r.solids);
+    else if (it.kind === 'block') { if (r.houses?.length) this.pools.house.set(it.key, r.houses); } if (r.trees?.length) this.forest.set(it.key, r.trees); if (r.grass) this.forest.setGrass(it.key, r.grass); if (r.solids?.length) this.solids.put(it.key, r.solids); this.onAdd?.(it, r);
   }
-  drop(k, it) { this.items.delete(k); if (it.st === 'ok') { this.stats.freed++; for (const m of it.objs || []) { this.group.remove(m); m.geometry.dispose(); } for (const n in this.pools) this.pools[n].del(k); this.forest.del(k); this.solids.del(k); } it.st = 'x'; it.objs = null; }
+  drop(k, it) { this.items.delete(k); if (it.st === 'ok') { this.stats.freed++; for (const m of it.objs || []) { this.group.remove(m); m.geometry.dispose(); m.base?.dispose(); } for (const n in this.pools) this.pools[n].del(k); this.forest.del(k); this.solids.del(k); } it.st = 'x'; it.objs = null; }
   /** budget: milisegundos por cuadro para construir y subir trozos */
   update(p, v, budget = 2) {
     const t0 = performance.now(); this.v = v; const got = this.fresh; if ((this.last.x - p.x) ** 2 + (this.last.z - p.z) ** 2 > 144 || got) { this.fresh = false; this.plan(p); this.swap(); }

@@ -1,13 +1,14 @@
 // Mundo abierto: une el flujo de trozos con vegetación, tráfico, agua, luminarias y precipitación.
 import * as THREE from 'three';
-import { Track, SCEN, CITY, SEA, woods } from './track.js'; import { materials } from './terrain.js'; import { Forest } from './vegetation.js'; import { cityKit } from './city.js'; import { Stream } from './stream.js'; import { Solids } from '../physics/vehicle.js'; import { Traffic } from '../cars/traffic.js'; import { G, LAMPS, raw } from '../core/fx.js'; import { S, Q } from '../core/settings.js'; import { smooth, damp } from '../core/math.js';
+import { Track, SCEN, CITY, SEA, woods } from './track.js'; import { materials } from './terrain.js'; import { Forest } from './vegetation.js'; import { cityKit } from './city.js'; import { Stream } from './stream.js'; import { Solids } from '../physics/vehicle.js'; import { Traffic } from '../cars/traffic.js'; import { G, LAMPS, raw } from '../core/fx.js'; import { Street, streetKit } from './street.js'; import { Particles } from './particles.js'; import { S, Q, dmgQ } from '../core/settings.js'; import { smooth, damp } from '../core/math.js';
 let TRACK = null; // el trazado no cambia: se calcula una vez
 export class World {
   static async create(as, kit, progress) {
     const w = new World(); w.group = new THREE.Group(); w.solids = new Solids(); const step = async (p, t) => { progress(p, t); await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); };
-    await step(.08, 'Trazando la isla'); w.track = TRACK ||= new Track(); await step(.2, 'Cargando materiales'); const [mats, city] = await Promise.all([materials(w.track, as), cityKit(as)]); w.forest = new Forest(as, w.group); await w.forest.build(); w.stream = new Stream(w.track, mats, city, w.group, w.solids, w.forest, Q());
+    await step(.08, 'Trazando la isla'); w.track = TRACK ||= new Track(); await step(.2, 'Cargando materiales'); const [mats, city] = await Promise.all([materials(w.track, as), cityKit(as)]); w.forest = new Forest(as, w.group); await w.forest.build(); const kit2 = streetKit(); w.stream = new Stream(w.track, mats, city, w.group, w.solids, w.forest, Q(), kit2); w.street = new Street(w, kit2, dmgQ().props); w.fx = new Particles(dmgQ().parts); w.group.add(w.fx.mesh);
     if (S.traffic) w.traffic = new Traffic(w.track, kit, S.traffic, w.group); w.rain(); w.water(); w.lampT = 0; return w;
   }
+  setDamage() { const q = dmgQ(); this.street.props.max = q.props; if (this.fx.n !== q.parts) { this.group.remove(this.fx.mesh); this.fx.mesh.geometry.dispose(); this.fx = new Particles(q.parts); this.group.add(this.fx.mesh); } }
   /** Prepara los alrededores de un punto */
   async go(x, z, progress) { const p = new THREE.Vector3(x, 0, z); await this.stream.prime(p, progress); this.forest.last.x = 1e9; this.fy = null; if (this.traffic) { for (const c of this.traffic.cars) c.off = true; this.newT = true; } }
   /** Nombre del lugar y del siguiente cruce */
