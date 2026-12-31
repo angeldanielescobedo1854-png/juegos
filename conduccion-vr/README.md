@@ -1,0 +1,33 @@
+# Conducción VR
+
+Simulador de conducción estereoscópico para teléfono Android en visor tipo Cardboard y mando Bluetooth. WebGL2, sin compilación.
+
+```
+npm start          # http://localhost:8080
+npm test           # física y lentes
+node test/navegador.cjs   # prueba integral (necesita playwright)
+BT=<build-tools> PLAT=<android.jar> sh android/construir.sh   # APK
+```
+
+| Control | Acción |
+|---|---|
+| LT / RT | Acelerar / frenar (analógicos) |
+| Stick izquierdo / derecho | Dirección / mirar |
+| A, B, X, Y | Freno de mano, cámara, motor, tablero |
+| LB / RB | Reversa y directa, o cambios en manual |
+| Cruceta | Direccionales, faros, volver a la vía |
+| Start / Select | Pausa / centrar la vista |
+
+En el teléfono: tocar pausa o elige la opción que miras; mantener pulsado centra la vista. En PC: WASD, ratón y las teclas B, X, Y, Q, E, C y Esc.
+
+## Estructura
+
+- `src/vr` lentes, estéreo y seguimiento de cabeza
+- `src/input` mando
+- `src/physics` vehículo y colisiones
+- `src/world` trazado, terreno, vegetación, ciudad, cielo
+- `src/cars` autos y tráfico
+- `src/ui`, `src/audio`, `src/core`, `src/main.js`
+- `android` envoltorio nativo con el sensor de rotación
+
+Créditos y licencias en [CREDITOS.md](CREDITOS.md).

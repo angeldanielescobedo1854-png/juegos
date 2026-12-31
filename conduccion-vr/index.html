@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Conducción VR</title>
+<meta name="claude:search" content="Simulador de conducción en realidad virtual para teléfono Android con visor tipo Cardboard. Vista estereoscópica desde el asiento del conductor, seguimiento de cabeza con el giroscopio y control con mando Bluetooth. Montaña, bosque y ciudad con cambios de clima y hora. Juego de carreras, driving simulator, Google Cardboard.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#000"><meta name="mobile-web-app-capable" content="yes">
+<style>
+@font-face{font-family:Saira;font-weight:400;src:url(assets/fonts/saira-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Saira;font-weight:600;src:url(assets/fonts/saira-latin-600-normal.woff2) format('woff2')}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;color-scheme:dark;font:400 17px/1.45 Saira,system-ui,sans-serif;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#stage{position:fixed;left:0;top:0;width:100%;height:100%;transform-origin:0 0}canvas{display:block;width:100%;height:100%}
+#ini{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(20px,6vmin,56px);background:linear-gradient(90deg,rgba(0,0,0,.82),rgba(0,0,0,.25) 65%,transparent),url(assets/sky/atardecer.jpg) 62% 78%/220% auto}
+#ini[hidden]{display:none}h1{margin:0 0 6px;font-size:clamp(38px,11vmin,84px);line-height:1;font-weight:600;letter-spacing:-.02em}#ini p{margin:0 0 20px;max-width:46ch;color:#dfe3e6}
+.fila{display:flex;gap:12px;flex-wrap:wrap}button{font:600 19px Saira,system-ui,sans-serif;min-height:54px;padding:0 30px;border:0;border-radius:8px;background:#e3231b;color:#fff;transition:transform .12s ease-out,background-color .15s}button.b{background:rgba(255,255,255,.16)}button:active{transform:scale(.97)}button:focus-visible{outline:3px solid #fff;outline-offset:3px}button:disabled{background:#555;color:#ccc}
+#est{margin:18px 0 0;font-size:15px;color:#c3c9ce;min-height:1.5em}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/"}}</script>
+</head><body><div id="stage"><canvas id="c"></canvas>
+<div id="ini"><h1>Conducción VR</h1><p>Conecta tu mando Bluetooth, entra y coloca el teléfono en el visor mirando al frente.</p><div class="fila"><button id="vr" disabled>Entrar en VR</button><button id="plano" class="b" disabled>Sin visor</button></div><div id="est">Preparando…</div></div></div>
+<script type="module" src="src/main.js"></script></body></html>
