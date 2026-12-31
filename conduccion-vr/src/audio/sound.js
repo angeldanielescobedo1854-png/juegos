@@ -33,6 +33,8 @@ export class Sound {
     if (t < (this.pop || 0) && load < .2 && Math.random() < .13) this.puff(180 + Math.random() * 260, 1.1, (ext ? .8 : .45) * (.4 + Math.random() * .6), .05 + Math.random() * .06);
   }
   vol(v) { this.master?.gain.setTargetAtTime(v, this.c.currentTime, .05); }
+  /** Tono de muestra al ajustar el volumen: va directo a la salida porque en los menús el resto está en silencio. */
+  sample(v) { const c = this.c; if (!c || v <= 0) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.frequency.value = 660; g.gain.setValueAtTime(.35 * v, t); g.gain.exponentialRampToValueAtTime(.0008, t + .16); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + .18); }
   pause(p) { if (this.c) p ? this.c.suspend() : this.c.resume(); }
   hit(v) { const c = this.c; if (!c) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; f.type = 'lowpass'; f.frequency.value = 260 + v * 90; const t = c.currentTime; g.gain.setValueAtTime(clamp(v / 9, .08, 1.1), t); g.gain.exponentialRampToValueAtTime(.001, t + .16 + v * .02); s.connect(f); f.connect(g); g.connect(this.bus); s.start(t, Math.random() * 2, .7); }
   tick() { const c = this.c; if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.frequency.value = 1900; g.gain.setValueAtTime(.05, t); g.gain.exponentialRampToValueAtTime(.0008, t + .03); o.connect(g); g.connect(this.bus); o.start(t); o.stop(t + .04); }
