@@ -24,6 +24,11 @@ export class Input {
     const a = Math.asin(clamp(-v[0] / n, -1, 1)) * 57.2958; this.roll = this.roll == null ? a : damp(this.roll, a, 9 + Math.min(30, Math.abs(a - this.roll) * 1.6), dt);
     const d = (this.roll - S.pad.tiltZero) * (S.pad.tiltInv ? -1 : 1), z = 1.5, k = clamp((Math.abs(d) - z) / (S.pad.tiltMax - z), 0, 1); return this.tiltOut = Math.sign(d) * Math.pow(k, 1.25);
   }
+  /** Por qué no hay giro del mando, en palabras para la persona. */
+  tiltWhy() {
+    if (this.hasTilt) return 'Funciona'; if (!this.name) return 'Conecta el mando'; const n = window.AndroidVR; if (!n?.tilt) return 'Solo en la app'; const w = n.tiltInfo?.() || 'sin sensor';
+    return w.startsWith('android') ? `Requiere Android 12 (tienes ${w.slice(8)})` : w === 'sin sensor' ? 'El mando no da su giro' : w === 'sin datos' ? 'Sensor sin datos' : w === 'error' ? 'Error del sensor' : 'Buscando sensor';
+  }
   map() { return { ...STD, ...(S.pad.map || {}) }; }
   update(dt) {
     const p = this.pad(), k = this.keys, now = {}; this.hit = {}; let t = 0, b = 0, s = 0, nx = 0, ny = 0; this.lookX = this.lookY = 0;

@@ -50,26 +50,36 @@ public class Principal extends Activity implements SensorEventListener {
   private int idGiro = -1;
   private SensorEventListener oyente;
 
-  /** Conecta el sensor de movimiento del mando en uso (o el de otro dispositivo suyo) y suelta el anterior. */
+  private volatile long ultimoGiro;
+  private volatile String motivoGiro = "buscando";
+
+  private static Sensor acelerometro(SensorManager m) {
+    if (m == null) return null;
+    for (Sensor x : m.getSensorList(Sensor.TYPE_ALL)) if (x.getType() == Sensor.TYPE_ACCELEROMETER) return x; // sin filtrar por "wake-up", que getDefaultSensor sí hace
+    return null;
+  }
+  /** Conecta el sensor de movimiento del mando en uso (o el de otro dispositivo suyo). Si lleva 3 s sin datos, lo reconecta o prueba el siguiente. */
   private synchronized void giroMando(int id) {
-    if (Build.VERSION.SDK_INT < 31) return;
+    if (Build.VERSION.SDK_INT < 31) { motivoGiro = "android " + Build.VERSION.RELEASE; return; }
+    long t = android.os.SystemClock.uptimeMillis(); boolean mudo = idGiro >= 0 && t - ultimoGiro > 3000;
     int hallado = -1; Sensor acel = null; SensorManager sm = null;
     if (activo && id >= 0) {
-      int[] todos = InputDevice.getDeviceIds(), orden = new int[todos.length + 1]; orden[0] = id; System.arraycopy(todos, 0, orden, 1, todos.length);
+      int[] todos = InputDevice.getDeviceIds(); java.util.ArrayList<Integer> orden = new java.util.ArrayList<>(); orden.add(id); for (int i : todos) if (i != id) orden.add(i);
+      if (mudo && orden.contains(idGiro)) java.util.Collections.rotate(orden, -(orden.indexOf(idGiro) + 1));
       for (int i : orden) {
         InputDevice d = InputDevice.getDevice(i); if (d == null || d.isVirtual() || !d.isExternal() && i != id) continue;
-        SensorManager m = d.getSensorManager(); Sensor a = m == null ? null : m.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        SensorManager m = d.getSensorManager(); Sensor a = acelerometro(m);
         if (a != null) { hallado = i; acel = a; sm = m; break; }
       }
     }
-    if (hallado == idGiro) return;
+    if (hallado == idGiro && !mudo) { if (hallado < 0) motivoGiro = id < 0 ? "buscando" : "sin sensor"; return; }
     if (sensoresMando != null) { sensoresMando.unregisterListener(oyente); sensoresMando = null; }
-    inclinacion = null; idGiro = -1; if (acel == null) return;
-    oyente = new OyenteMando();
+    inclinacion = null; idGiro = -1; if (acel == null) { motivoGiro = id < 0 ? "buscando" : "sin sensor"; return; }
+    oyente = new OyenteMando(); ultimoGiro = t; motivoGiro = "sin datos";
     if (sm.registerListener(oyente, acel, SensorManager.SENSOR_DELAY_GAME, new Handler(Looper.getMainLooper()))) { sensoresMando = sm; idGiro = hallado; }
   }
   private class OyenteMando implements SensorEventListener {
-    @Override public void onSensorChanged(SensorEvent e) { if (this == oyente) inclinacion = new float[] { e.values[0], e.values[1], e.values[2] }; }
+    @Override public void onSensorChanged(SensorEvent e) { if (this != oyente) return; inclinacion = new float[] { e.values[0], e.values[1], e.values[2] }; ultimoGiro = android.os.SystemClock.uptimeMillis(); motivoGiro = "ok"; }
     @Override public void onAccuracyChanged(Sensor s, int a) { }
   }
 
@@ -169,13 +179,15 @@ public class Principal extends Activity implements SensorEventListener {
       if (t > revisar) { // conexión y desconexión: una vez por segundo
         revisar = t + 1000; InputDevice d = mando < 0 ? null : InputDevice.getDevice(mando);
         if (d == null) { mando = -1; synchronized (botones) { java.util.Arrays.fill(botones, 0); java.util.Arrays.fill(ejes, 0); } for (int id : InputDevice.getDeviceIds()) { InputDevice x = InputDevice.getDevice(id); if (x != null && !x.isVirtual() && (x.getSources() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) { mando = id; d = x; break; } } }
-        String n = d == null ? "" : d.getName().replace(',', ' '); if (!n.equals(nombre)) nombre = n; cambio = true; giroMando(mando);
+        String n = d == null ? "" : d.getName().replace(',', ' '); if (!n.equals(nombre)) nombre = n; cambio = true; try { giroMando(mando); } catch (RuntimeException e) { motivoGiro = "error"; }
       }
       if (mando < 0) return "";
       if (cambio) { cambio = false; StringBuilder s = new StringBuilder(160); synchronized (botones) { for (float v : ejes) s.append(Math.round(v * 10000) / 10000f).append(','); for (float v : botones) s.append(Math.round(v * 1000) / 1000f).append(','); } estado = s.append(nombre).toString(); }
       return estado;
     }
     private String nombre = "";
+    /** Estado del giro: ok, buscando, sin sensor, sin datos o "android N" si el sistema es anterior a 12. */
+    @JavascriptInterface public String tiltInfo() { return motivoGiro; }
     /** Aceleración del mando "x,y,z" en m/s²; vacío si el mando no tiene sensor o Android es anterior a 12. */
     @JavascriptInterface public String tilt() { float[] v = inclinacion; return v == null ? "" : v[0] + "," + v[1] + "," + v[2]; }
     @JavascriptInterface public void rumble(double fuerza, int ms) {
