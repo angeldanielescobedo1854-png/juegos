@@ -7,6 +7,13 @@ export class Instruments {
   constructor() {
     this.a = canvas(800, 320); this.h = canvas(640, 176); this.mode = 0; this.tick = 0;
     const m = new THREE.MeshBasicMaterial({ map: this.h.t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: .92 }); this.hud = new THREE.Mesh(new THREE.PlaneGeometry(.80, .22), m); this.hud.renderOrder = 80; this.hud.frustumCulled = false;
+    this.mp = canvas(192, 192); this.map = new THREE.Mesh(new THREE.PlaneGeometry(.17, .17), new THREE.MeshBasicMaterial({ map: this.mp.t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: .9 })); this.map.renderOrder = 81; this.map.frustumCulled = false; this.map.position.set(.50, .02, 0); this.hud.add(this.map); this.mt = 0;
+  }
+  /** Mapa giratorio: carreteras a menos de 700 m, con el rumbo hacia arriba */
+  minimap(t, v, place) {
+    const { g, t: tx } = this.mp, C = 96, k = 88 / 700, x = v.p[0], z = v.p[2], hx = -v.m[2], hz = -v.m[8], l = Math.hypot(hx, hz) || 1, fx = hx / l, fz = hz / l; this.lines ||= t.edges.map(e => { const p = [], st = e.city ? e.n - 1 : 12; let r = 0; const mx = (t.x[e.i0] + t.x[e.i1]) / 2, mz = (t.z[e.i0] + t.z[e.i1]) / 2; for (let i = e.i0; ; i = Math.min(i + st, e.i1)) { p.push(t.x[i], t.z[i]); r = Math.max(r, Math.hypot(t.x[i] - mx, t.z[i] - mz)); if (i === e.i1) break; } return { p, mx, mz, r, w: e.wide }; });
+    g.clearRect(0, 0, 192, 192); g.save(); g.beginPath(); g.arc(C, C, 90, 0, 7); g.clip(); g.fillStyle = 'rgba(8,11,14,.62)'; g.fillRect(0, 0, 192, 192); g.lineJoin = 'round'; for (const L of this.lines) { if (Math.hypot(L.mx - x, L.mz - z) > L.r + 730) continue; g.strokeStyle = '#fff'; g.lineWidth = L.w ? 5 : 3; g.beginPath(); for (let i = 0; i < L.p.length; i += 2) { const dx = L.p[i] - x, dz = L.p[i + 1] - z, a = (dz * fx - dx * fz) * k, b = (dx * fx + dz * fz) * k; i ? g.lineTo(C + a, C - b) : g.moveTo(C + a, C - b); } g.stroke(); }
+    g.fillStyle = 'rgba(8,11,14,.7)'; g.fillRect(0, 150, 192, 26); g.fillStyle = '#ffd34d'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = F(600, 20); g.fillText(place, C, 163, 130); g.fillStyle = '#e3231b'; g.beginPath(); g.moveTo(C, C - 11); g.lineTo(C + 8, C + 9); g.lineTo(C, C + 5); g.lineTo(C - 8, C + 9); g.fill(); g.restore(); const na = Math.atan2(-fx, -fz); g.fillStyle = '#fff'; g.font = F(600, 20); g.fillText('N', C + Math.sin(na) * 78, C - Math.cos(na) * 78); tx.needsUpdate = true;
   }
   get hudOn() { return this.mode < 2; }
   gear(v) { return !v.on ? '–' : v.gear < 0 ? 'R' : v.gear === 0 ? 'N' : v.manual ? 'M' + v.gear : 'D' + v.gear; }

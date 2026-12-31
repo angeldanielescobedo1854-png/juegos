@@ -1,5 +1,6 @@
 // Física del vehículo: cuerpo rígido 6GDL, suspensión por rueda, neumático de deslizamiento combinado,
 // motor + caja automática/manual, aerodinámica, superficies y colisiones. Frente = -Z, derecha = +X.
+import { urban } from '../world/track.js';
 import { clamp, lerp, damp, noise, smooth } from '../core/math.js';
 export const SURF = { asfalto: { mu: 1.08, wet: .74, roll: .012, bump: 0 }, grava: { mu: .66, wet: .55, roll: .05, bump: .012 }, pasto: { mu: .52, wet: .36, roll: .085, bump: .022 }, acera: { mu: .95, wet: .66, roll: .015, bump: .003 } };
 export const SPECS = {
@@ -15,15 +16,16 @@ export class Vehicle {
     this.steer = 0; this.steerV = 0; this.rpm = 0; this.gear = 1; this.shiftT = 0; this.on = true; this.fuel = spec.fuel; this.wet = 0; this.assists = 1; this.manual = false; this.thr = 0; this.brk = 0; this.hand = 0; this.acc = 0; this.o = { i: -1 }; this.hits = []; this.solids = null; this.cars = []; this.g = [0, 0, 0]; this.gs = [0, 0, 0]; this.vib = 0; this.time = 0; this.crank = 0; this.dist = 0; this.brakeBase = 0;
   }
   reset(s, lat = null) {
-    const o = this.t.pose(s, lat ?? this.t.half * .5, {}), yaw = Math.atan2(-o.tx, -o.tz); this.p = [o.x, o.y + this.sp.cg + .1, o.z]; this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
+    const o = this.t.pose(s, 0, {}); if (lat == null) lat = this.t.lane(o.e, 1); this.t.pose(s, lat, o); const yaw = Math.atan2(-o.tx, -o.tz); this.p = [o.x, o.y + this.sp.cg + .1, o.z]; this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
     this.wheels.forEach(w => { w.om = 0; w.comp = w.pc = .07; w.o.i = -1; }); this.o.i = -1; this.gear = 1; this.steer = 0; this.rpm = this.sp.idle; this.mat(); this.t.near(o.x, o.z, this.o);
   }
   mat() { const [x, y, z, w] = this.q, m = this.m; m[0] = 1 - 2 * (y * y + z * z); m[1] = 2 * (x * y - w * z); m[2] = 2 * (x * z + w * y); m[3] = 2 * (x * y + w * z); m[4] = 1 - 2 * (x * x + z * z); m[5] = 2 * (y * z - w * x); m[6] = 2 * (x * z - w * y); m[7] = 2 * (y * z + w * x); m[8] = 1 - 2 * (x * x + y * y); }
   get speed() { return -(this.v[0] * this.m[2] + this.v[1] * this.m[5] + this.v[2] * this.m[8]); }
   get kmh() { return Math.abs(this.speed) * 3.6; }
   ground(x, z, w) { // altura + superficie bajo una rueda
-    const t = this.t, o = w.o; if (!t.near(x, z, o, o.i)) { w.surf = 'pasto'; return t.height(x, z, o, -1, true); } const d = Math.abs(o.lat), h = t.half, deck = t.bri[o.i] || t.tun[o.i];
-    let y; if (d <= h + (deck ? 3 : .01)) { w.surf = 'asfalto'; y = t.city ? 0 : t.roadY(o.i, o.f, o.lat); if (deck && t.city) y = 0; } else { y = t.height(x, z, o, o.i, true); w.surf = t.city ? 'acera' : d < h + 1.7 ? 'grava' : 'pasto'; }
+    const t = this.t, o = w.o; let y; if (!t.near(x, z, o)) { w.surf = 'pasto'; y = t.height(x, z, o); } else {
+      const d = Math.abs(o.lat), h = o.h, city = t.edges[o.e].city, deck = t.bri[o.i] || t.tun[o.i], n = t.paved(x, z); if (n) { w.surf = 'asfalto'; y = n.y; } else if (d <= h + (deck ? 3 : .01)) { w.surf = 'asfalto'; y = t.roadY(o.i, o.f, o.lat); }
+      else { y = t.height(x, z, o); w.surf = city && d < h + 30 && urban(x, z) > .5 ? 'acera' : d < h + 1.7 ? 'grava' : 'pasto'; } }
     const b = SURF[w.surf].bump / (1 + Math.abs(this.speed) * .09); if (b) y += b * (noise(x * 1.7, z * 1.7) + .6 * noise(x * 4.1, z * 4.1)); else y += .0016 * noise(x * 1.1, z * 1.1); return y;
   }
   /** Avanza dt con entradas {throttle, brake, steer, hand} */
@@ -105,17 +107,19 @@ export class Vehicle {
     if (-vn > .8) this.hits.push({ v: -vn, x: rx, z: rz }); return j;
   }
   collide() {
-    const t = this.t, m = this.m, cz0 = -this.sp.com, [bx, by, bz] = this.sp.box, p = this.p; if (!t.near(p[0], p[2], this.o, this.o.i)) return;
-    if (m[4] < .35) for (const a of [-1, 1]) for (const b of [-1, 1]) for (const y of [.75, -.3]) { const x = a * bx * .85, z = b * bz * .8 + cz0, rx = m[0] * x + m[1] * y + m[2] * z, ry = m[3] * x + m[4] * y + m[5] * z, rz = m[6] * x + m[7] * y + m[8] * z, gy = t.height(p[0] + rx, p[2] + rz, _q, this.o.i), d = gy - p[1] - ry; if (d > 0) { this.v[1] = Math.max(this.v[1], 0); p[1] += d * .3; this.v[0] *= .985; this.v[2] *= .985; this.w[0] *= .97; this.w[2] *= .97; } }
-    const near = Math.abs(this.o.lat) + 2.6; const lb = t.bl[this.o.i], rb = t.br[this.o.i];
+    const t = this.t, m = this.m, cz0 = -this.sp.com, [bx, by, bz] = this.sp.box, p = this.p; t.near(p[0], p[2], this.o);
+    if (m[4] < .35) for (const a of [-1, 1]) for (const b of [-1, 1]) for (const y of [.75, -.3]) { const x = a * bx * .85, z = b * bz * .8 + cz0, rx = m[0] * x + m[1] * y + m[2] * z, ry = m[3] * x + m[4] * y + m[5] * z, rz = m[6] * x + m[7] * y + m[8] * z, gy = t.height(p[0] + rx, p[2] + rz, _q), d = gy - p[1] - ry; if (d > 0) { this.v[1] = Math.max(this.v[1], 0); p[1] += d * .3; this.v[0] *= .985; this.v[2] *= .985; this.w[0] *= .97; this.w[2] *= .97; } }
+    const near = Math.abs(this.o.lat) + 2.6; const on = this.o.i >= 0 && !t.node(p[0], p[2], 34), lb = on && t.bl[this.o.i], rb = on && t.br[this.o.i];
     if ((lb && this.o.lat < 0 && near > lb && -this.o.lat < lb + 1.4) || (rb && this.o.lat > 0 && near > rb && this.o.lat < rb + 1.4)) for (const a of [-1, 1]) for (const b of [-1, 0, 1]) {
-      const x = a * bx, z = b * bz + cz0, rx = m[0] * x + m[2] * z, rz = m[6] * x + m[8] * z; if (!t.near(p[0] + rx, p[2] + rz, _q, this.o.i)) continue; const B = this.o.lat < 0 ? -t.bl[_q.i] : t.br[_q.i]; if (!B) continue; const d = this.o.lat < 0 ? B - _q.lat : _q.lat - B; if (d > 0 && d < 3) { const sg = this.o.lat < 0 ? 1 : -1, tx = t.tx[_q.i], tz = t.tz[_q.i]; this.impulse(rx, 0, rz, -tz * sg, 0, tx * sg, Math.min(d, .4)); }
+      const x = a * bx, z = b * bz + cz0, rx = m[0] * x + m[2] * z, rz = m[6] * x + m[8] * z; if (!t.near(p[0] + rx, p[2] + rz, _q) || _q.e !== this.o.e) continue; const B = this.o.lat < 0 ? -t.bl[_q.i] : t.br[_q.i]; if (!B) continue; const d = this.o.lat < 0 ? B - _q.lat : _q.lat - B; if (d > 0 && d < 3) { const sg = this.o.lat < 0 ? 1 : -1, tx = t.tx[_q.i], tz = t.tz[_q.i]; this.impulse(rx, 0, rz, -tz * sg, 0, tx * sg, Math.min(d, .4)); }
     }
     const circle = (cx, cz, r, vx, vz, im) => { const dx = cx - p[0], dz = cz - p[2]; if (dx * dx + dz * dz > (r + 2.6) * (r + 2.6)) return 0; const lx = dx * m[0] + dz * m[6], lz = dx * m[2] + dz * m[8], qx = clamp(lx, -bx, bx), qz = clamp(lz, cz0 - bz, cz0 + bz); let nx = qx - lx, nz = qz - lz, d = Math.hypot(nx, nz); if (d >= r) return 0; if (d < 1e-4) { nx = -Math.sign(lx) || 1; nz = 0; d = 0; } else { nx /= d; nz /= d; } const wx = m[0] * nx + m[2] * nz, wz = m[6] * nx + m[8] * nz; this.nx = wx; this.nz = wz; return this.impulse(m[0] * qx + m[2] * qz, 0, m[6] * qx + m[8] * qz, wx, 0, wz, Math.min(r - d, .5), .15, .3, vx, vz, im); };
-    if (this.solids) for (const c of this.solids.query(p[0], p[2])) circle(c[0], c[1], c[2], 0, 0, 0);
+    if (this.solids) for (const c of this.solids.query(p[0], p[2])) if (c[2]) circle(c[0], c[1], c[2], 0, 0, 0); else { // edificio: caja orientada [x,z,0,medio ancho,medio fondo,cos,sen]
+      const dx = p[0] - c[0], dz = p[2] - c[1]; if (dx * dx + dz * dz > (c[3] + c[4] + 3) ** 2) continue; for (const a of [-1, 1]) for (const b of [-1, 0, 1]) { const x = a * bx, z = b * bz + cz0, rx = m[0] * x + m[2] * z, rz = m[6] * x + m[8] * z, u = (p[0] + rx - c[0]) * c[5] + (p[2] + rz - c[1]) * c[6], v = -(p[0] + rx - c[0]) * c[6] + (p[2] + rz - c[1]) * c[5], du = c[3] - Math.abs(u), dv = c[4] - Math.abs(v); if (du <= 0 || dv <= 0) continue; const su = Math.sign(u) || 1, sv = Math.sign(v) || 1; du < dv ? this.impulse(rx, 0, rz, c[5] * su, 0, c[6] * su, Math.min(du, .4)) : this.impulse(rx, 0, rz, -c[6] * sv, 0, c[5] * sv, Math.min(dv, .4)); }
+    }
     for (const c of this.cars) for (const e of [-1.2, 1.2]) { const j = circle(c.x + c.tx * e, c.z + c.tz * e, .95, c.vx, c.vz, 1 / 1400); if (j) { c.hit = true; c.vx -= this.nx * j / 1400; c.vz -= this.nz * j / 1400; } }
   }
 }
 const _q = { i: -1 };
-/** Rejilla espacial de obstáculos circulares [x,z,r] */
-export class Solids { constructor(c = 12) { this.c = c; this.m = new Map(); this.r = []; } add(x, z, r) { const k = Math.floor(x / this.c) * 73856 + Math.floor(z / this.c); let a = this.m.get(k); if (!a) this.m.set(k, a = []); a.push([x, z, r]); } query(x, z) { const a = Math.floor(x / this.c), b = Math.floor(z / this.c), o = this.r; o.length = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const l = this.m.get((a + i) * 73856 + b + j); if (l) for (const q of l) o.push(q); } return o; } }
+/** Obstáculos por trozo de mapa: círculos [x,z,r] y cajas [x,z,0,ax,az,cos,sen]. Mantiene una lista corta alrededor del auto. */
+export class Solids { constructor() { this.m = new Map(); this.r = []; this.x = 1e9; this.z = 0; } put(k, l) { this.m.set(k, l); this.x = 1e9; } del(k) { if (this.m.delete(k)) this.x = 1e9; } query(x, z) { if ((x - this.x) ** 2 + (z - this.z) ** 2 > 16) { this.x = x; this.z = z; this.r.length = 0; for (const l of this.m.values()) for (const c of l) { const dx = c[0] - x, dz = c[1] - z, R = 9 + (c[2] ? 0 : c[3] + c[4]); if (dx * dx + dz * dz < R * R) this.r.push(c); } } return this.r; } }

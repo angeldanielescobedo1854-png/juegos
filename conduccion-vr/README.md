@@ -2,9 +2,11 @@
 
 Simulador de conducción estereoscópico para teléfono Android en visor tipo Cardboard y mando Bluetooth. WebGL2, sin compilación.
 
+Mundo abierto: una isla de 16,6 km de lado con unos 165 km de carreteras conectadas entre montaña, bosque, costa, pueblos y ciudad. El mapa se genera por trozos en un hilo aparte: solo existe en memoria lo que rodea al auto y se libera al alejarse.
+
 ```
 npm start          # http://localhost:8080
-npm test           # física y lentes
+npm test           # física, mapa y lentes (o por partes: node test/fisica.mjs red)
 node test/navegador.cjs   # prueba integral (necesita playwright)
 BT=<build-tools> PLAT=<android.jar> sh android/construir.sh   # APK
 ```
@@ -26,7 +28,7 @@ En el teléfono: tocar pausa o elige la opción que miras; mantener pulsado cent
 - `src/vr` lentes, estéreo y seguimiento de cabeza
 - `src/input` mando
 - `src/physics` vehículo y colisiones
-- `src/world` trazado, terreno, vegetación, ciudad, cielo
+- `src/world` red de carreteras (`track`), generación por trozos (`gen`, `worker`), carga y descarga (`stream`), terreno, vegetación, ciudad, cielo
 - `src/cars` autos y tráfico
 - `src/ui`, `src/audio`, `src/core`, `src/main.js`
 - `android` envoltorio nativo con el sensor de rotación

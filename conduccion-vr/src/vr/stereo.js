@@ -44,7 +44,7 @@ export class StereoRenderer {
   setRes(r) { if (Math.abs(r - this.res) > .001) { this.res = r; this.configure(); } }
   lens() { this.meshes.forEach((m, e) => { m.geometry.dispose(); m.geometry = lensMesh(e, S.vr, this.w, this.h); const l = e ? LENS.R : LENS.L; m.material.uniforms.c.value.set(l / (LENS.L + LENS.R), LENS.B / (LENS.T + LENS.B)); }); this.u.ca.value = S.vr.chroma ? .018 : 0; this.u.gain.value = S.vr.brightness; }
   /** head: matriz mundial de la cabeza (punto medio entre los ojos) */
-  render(scene, head, near = .05, far = 9000) {
+  render(scene, head, near = .05, far = 16000) {
     const r = this.r, { ew, eh } = this; if (this.isMono === S.vr.stereo) this.configure();
     r.setRenderTarget(this.rt);
     if (!S.vr.stereo) { const c = this.mono; c.aspect = this.w / this.h; c.near = near; c.far = far; c.updateProjectionMatrix(); c.matrix.copy(head); c.updateMatrixWorld(true); r.render(scene, c); }
