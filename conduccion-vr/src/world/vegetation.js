@@ -5,7 +5,7 @@ import { Q } from '../core/settings.js';
 import { rng, noise, clamp } from '../core/math.js';
 const LIGHT = /* glsl */`
 vec3 shade(vec3 a, vec3 n, vec3 w, float tr){ float d=dot(n,uSunDir); float back=pow(max(dot(normalize(w),uSunDir),0.),3.)*tr; vec3 L=uSunCol*(max(d*.7+.3,0.)*.3183+back*.28); vec3 amb=mix(uGndCol,uSkyCol,n.y*.5+.5); vec3 c=a*(L+amb); vec3 hl; float b=uHLi>0.?headBeam(w+cameraPosition,hl):0.; c+=a*b*.3183*(max(dot(n,hl),0.)*.7+.3);
- if(uNight>.01) for(int i=0;i<${6};i++){ vec3 v=uLamp[i].xyz-w-cameraPosition; float q=dot(v,v); if(uLamp[i].w>0.) c+=a*uLampCol*uNight*uLamp[i].w*70./(q+16.)*smoothstep(1600.,600.,q); } return c; }`;
+ if(uNight>.01&&uLamp[0].w>0.) for(int i=0;i<${6};i++){ vec3 v=uLamp[i].xyz-w-cameraPosition; float q=dot(v,v); if(uLamp[i].w>0.) c+=a*uLampCol*uNight*uLamp[i].w*70./(q+16.)*smoothstep(1600.,600.,q); } return c; }`;
 const TREE_VS = near => /* glsl */`
 attribute vec4 iP; attribute vec2 iR; ${near ? 'attribute vec4 slab;' : ''} varying vec2 vUv; varying float vA,vD,vTint; varying vec3 vW,vX,vZ; ${near ? '' : 'varying vec2 vU2; varying float vM;'} uniform float uTime,uH,uW,uRef; uniform vec4 uTr; varying float vB; uniform vec3 uSunDir;
 void main(){ float s=iP.w; vec3 b=iP.xyz; vTint=iR.y; vB=0.;
@@ -28,7 +28,7 @@ export class Forest {
     if (q.grass && !t.city) await this.grass(q, M);
   }
   async species(n, arr, m, q) {
-    const [nc, nn, fc, fn] = await Promise.all([['_n', 1], ['_nn', 0], ['_f', 1], ['_fn', 0]].map(([s, c]) => this.as.texture(`trees/${n}${s}.webp`, { srgb: !!c, repeat: false })));
+    const [nc, nn, fc, fn] = await Promise.all([['_n', 1], ['_nn', 0], ['_f', 1], ['_fn', 0]].map(([s, c]) => q.lite && !c ? null : this.as.texture(`trees/${n}${s}.webp`, { srgb: !!c, repeat: false })));
     const u = { uTr: { value: new THREE.Vector4(...m.tr) }, uH: { value: m.H }, uW: { value: m.W }, uRef: { value: q.treeNear } }, jac = n === 'jacaranda' ? 1 : 0;
     const FS = near => `varying vec2 vUv; varying float vA,vD,vTint,vB; varying vec3 vW,vX,vZ; ${near ? '' : 'varying vec2 vU2; varying float vM;'} uniform sampler2D c,nm; uniform float uRef,uW; uniform vec4 uTr;\n${LIGHT}
       void main(){ ${near ? `if(vB>.5){ if(vD>uRef-6.*hash12(gl_FragCoord.xy)) discard; vec2 q=vec2(vZ.x*uTr.x*${jac ? '16.' : '60.'},vZ.y*2.4); float k=vnoise(q)*.6+vnoise(q*vec2(2.7,3.1))*.4; float cr=smoothstep(.34,.56,k); vec3 n=normalize(normalize(vX)+vec3(dFdx(k),0.,dFdy(k))*.8); vec3 al=mix(vec3(.028,.022,.017),${jac ? 'vec3(.085,.068,.05)' : 'vec3(.150,.108,.078)'},cr)*(.75+.5*vTint); float ao=smoothstep(-.1,.6,vZ.y);
@@ -37,7 +37,7 @@ export class Forest {
         #include <colorspace_fragment>
           gl_FragColor.rgb=applyFog(gl_FragColor.rgb,vW); return; }` : ''}
         vec4 a=texture2D(c,vUv); ${near ? `vec2 lc=vec2(abs(fract(vUv.x*4.)-.5)*uW,fract(vUv.y*2.)); bool bk=a.r>=a.g*.93; if(lc.y<uTr.w&&lc.x<${jac ? '1.5' : '.7'}&&(bk||a.r>=a.g*.78&&lc.x<.45)) discard; float dt=hash12(gl_FragCoord.xy); if(smoothstep(.12,.5,abs(dot(normalize(vW),vZ)))<dt*.98+.01) discard; if(vD>uRef-6.*dt) discard;` : 'bool bk=a.r>=a.g*.93; vec4 b=texture2D(c,vU2); a=mix(a,b,vM); if(vD<uRef-6.*hash12(gl_FragCoord.xy)) discard;'}
-        float lod=clamp(vD/260.,0.,1.); if(a.a<mix(.42,.25,lod)) discard; vec3 n=texture2D(nm,vUv).xyz*2.-1.; n=normalize(vX*n.x+vec3(0.,1.,0.)*n.y+vZ*n.z); vec3 al=a.rgb*(bk?vec3(2.1,1.95,1.75):mix(vec3(.98,1.04,.86),vec3(.70,.98,.86),vTint)*(.72+.38*vTint)${jac ? '*vec3(1.05,1.12,.75)' : ''});
+        float lod=clamp(vD/260.,0.,1.); if(a.a<mix(.42,.25,lod)) discard; vec3 n=${q.lite ? 'vec3((fract(vUv.x*'+(near?'4.':'8.')+')-.5)*1.7,.35,.65)' : 'texture2D(nm,vUv).xyz*2.-1.'}; n=normalize(vX*n.x+vec3(0.,1.,0.)*n.y+vZ*n.z); vec3 al=a.rgb*(bk?vec3(2.1,1.95,1.75):mix(vec3(.98,1.04,.86),vec3(.70,.98,.86),vTint)*(.72+.38*vTint)${jac ? '*vec3(1.05,1.12,.75)' : ''});
         gl_FragColor=vec4(shade(al,n,vW,bk?0.:.42),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -65,15 +65,16 @@ export class Forest {
     const g = new THREE.InstancedBufferGeometry(), P = [], U = [], I = []; for (let a = 0; a < 2; a++) { const b = P.length / 3; for (const [x, y] of [[-.5, 0], [.5, 0], [.5, 1], [-.5, 1]]) { P.push(x, y, a); U.push(x + .5, y); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
     const cap = Math.round(q.grass * 1.3), a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4), b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2); g.setAttribute('iP', a); g.setAttribute('iR', b); g.instanceCount = 0;
     const mat = raw({ side: THREE.DoubleSide, uniforms: { c: { value: c }, nm: { value: nm }, dim: { value: [M.grass, M.shrub, M.fern].map(m => new THREE.Vector2(m.W, m.H)) } }, vertexShader: `attribute vec4 iP; attribute vec2 iR; varying vec2 vUv; varying vec3 vW; varying float vT; uniform float uTime; uniform vec2 dim[3]; void main(){ float k=floor(iR.y); vT=fract(iR.y); vec2 d=k<.5?dim[0]*vec2(1.6,1.):k<1.5?dim[1]:dim[2]; float an=iR.x+position.z*1.5708; vec3 p=iP.xyz+(vec3(cos(an),0.,sin(an))*position.x*d.x+vec3(0.,position.y*d.y,0.))*iP.w; p.xz+=vec2(sin(uTime*2.3+iP.x),cos(uTime*1.9+iP.z))*position.y*.03*iP.w; vUv=vec2((k*2.+position.z+uv.x)/6.,uv.y); vW=p-cameraPosition; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
-      fragmentShader: `varying vec2 vUv; varying vec3 vW; varying float vT; uniform sampler2D c,nm;\n${LIGHT}\nvoid main(){ vec4 a=texture2D(c,vUv); float d=length(vW); if(a.a<mix(.42,.16,clamp(d/40.,0.,1.))||d>58.-14.*hash12(gl_FragCoord.xy)) discard; vec3 n=normalize(vec3(0.,1.,0.)+.4*(texture2D(nm,vUv).xyz*2.-1.)); gl_FragColor=vec4(shade(a.rgb*mix(vec3(1.05,.86,.72),vec3(.78,.86,.62),vT)*(.4+.7*vUv.y),n,vW,.5),1.);
+      fragmentShader: `varying vec2 vUv; varying vec3 vW; varying float vT; uniform sampler2D c,nm;\n${LIGHT}\nvoid main(){ vec4 a=texture2D(c,vUv); float d=length(vW); if(a.a<mix(.42,.16,clamp(d/40.,0.,1.))||d>58.-14.*hash12(gl_FragCoord.xy)) discard; vec3 n=${q.lite ? 'vec3(0.,1.,0.)' : 'normalize(vec3(0.,1.,0.)+.4*(texture2D(nm,vUv).xyz*2.-1.))'}; gl_FragColor=vec4(shade(a.rgb*mix(vec3(1.05,.86,.72),vec3(.78,.86,.62),vT)*(.4+.7*vUv.y),n,vW,.5),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         gl_FragColor.rgb=applyFog(gl_FragColor.rgb,vW); }` });
-    const me = new THREE.Mesh(g, mat); me.frustumCulled = false; me.renderOrder = 11; this.g.add(me); this.gm = { a, b, g, cap }; this.gs = -1e9;
+    const me = new THREE.Mesh(g, mat); me.frustumCulled = false; me.renderOrder = 11; this.g.add(me); this.gm = { a, b, g, cap, me }; this.gs = -1e9;
   }
   update(p, s) {
-    if (this.gr) { const L = this.t.len, d = Math.abs(s - this.gs); if (d > L || Math.min(d, L - d) > 6) { this.gs = s; const G2 = this.gr, m = this.gm; let c = 0, lo = 0, hi = G2.length; const s0 = ((s - 58) + L) % L; while (lo < hi) { const q = (lo + hi) >> 1; G2[q][6] < s0 ? lo = q + 1 : hi = q; } for (let i = 0; i < G2.length && c < m.cap; i++) { const e = G2[(lo + i) % G2.length], ds = (e[6] - s0 + L) % L; if (ds > 118) break; m.a.array.set([e[0], e[1], e[2], e[3]], c * 4); m.b.array[c * 2] = e[4]; m.b.array[c * 2 + 1] = e[5]; c++; } m.g.instanceCount = c; m.a.needsUpdate = m.b.needsUpdate = true; } }
-    if (this.last.distanceToSquared(p) < 25) return; this.last.copy(p); const q = Q(), R = q.treeNear + 6, F = q.treeFar;
+    if (this.gm) this.gm.me.visible = !this.eco;
+    if (this.gr && !this.eco) { const L = this.t.len, d = Math.abs(s - this.gs); if (d > L || Math.min(d, L - d) > 6) { this.gs = s; const G2 = this.gr, m = this.gm; let c = 0, lo = 0, hi = G2.length; const s0 = ((s - 58) + L) % L; while (lo < hi) { const q = (lo + hi) >> 1; G2[q][6] < s0 ? lo = q + 1 : hi = q; } for (let i = 0; i < G2.length && c < m.cap; i++) { const e = G2[(lo + i) % G2.length], ds = (e[6] - s0 + L) % L; if (ds > 118) break; m.a.array.set([e[0], e[1], e[2], e[3]], c * 4); m.b.array[c * 2] = e[4]; m.b.array[c * 2 + 1] = e[5]; c++; } m.g.instanceCount = c; m.a.needsUpdate = m.b.needsUpdate = true; } }
+    if (this.last.distanceToSquared(p) < 25) return; this.last.copy(p); const q = Q(), R = q.treeNear + 6, F = q.treeFar * (this.eco ? .65 : 1);
     for (const S of this.sp) { let n = 0, f = 0, h = 0; const N = S.near, W = S.far, H = S.sh; for (let i = 0; i < S.arr.length; i++) { const e = S.arr[i], dx = e[0] - p.x, dz = e[2] - p.z; S.d[i] = dx * dx + dz * dz; } S.idx.sort((a, b) => S.d[a] - S.d[b]);
       for (const i of S.idx) { const d = Math.sqrt(S.d[i]), e = S.arr[i]; if (d > F) break; if (d < R && n < N.cap) { N.a.array.set([e[0], e[1], e[2], e[3]], n * 4); N.b.array[n * 2] = e[4]; N.b.array[n++ * 2 + 1] = e[5]; } if (H && d < 75 && h < H.cap) { H.a.array.set([e[0], e[1], e[2], e[3]], h * 4); H.b.array[h * 2] = e[4]; H.b.array[h++ * 2 + 1] = e[5]; } if (d > q.treeNear - 12) { W.a.array.set([e[0], e[1], e[2], e[3]], f * 4); W.b.array[f * 2] = e[4]; W.b.array[f++ * 2 + 1] = e[5]; } }
       for (const [X, c] of [[N, n], [W, f], [H, h]]) if (X) { X.g.instanceCount = c; X.a.needsUpdate = X.b.needsUpdate = true; } }

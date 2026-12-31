@@ -7,7 +7,6 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.Bundle;
-import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.InputDevice;
@@ -22,7 +21,6 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.IOException;
-import java.util.Locale;
 
 /** Contenedor del juego: sirve los archivos locales, lee el sensor de rotación y el mando sin pasar por el navegador. */
 public class Principal extends Activity implements SensorEventListener {
@@ -36,13 +34,18 @@ public class Principal extends Activity implements SensorEventListener {
   private final float[] ejes = new float[4];
   private final float[] botones = new float[17];
   private volatile int mando = -1;
+  private int nGiro;
+  // lectura del mando en caché: el juego pregunta en cada cuadro
+  private volatile boolean cambio = true;
+  private String estado = "";
+  private long revisar;
   private volatile int angulo = 90;
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-    PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-    if (pm.isSustainedPerformanceModeSupported()) getWindow().setSustainedPerformanceMode(true);
+    // 60 Hz estables: en pantallas de 90/120 Hz el ritmo irregular se percibe como tirones
+    WindowManager.LayoutParams lp = getWindow().getAttributes(); lp.preferredRefreshRate = 60f; getWindow().setAttributes(lp);
     sensores = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
     giro = sensores.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
     if (giro == null) giro = sensores.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
@@ -73,7 +76,7 @@ public class Principal extends Activity implements SensorEventListener {
     return "application/octet-stream";
   }
 
-  @Override protected void onResume() { super.onResume(); web.onResume(); inmersivo(); if (giro != null) sensores.registerListener(this, giro, SensorManager.SENSOR_DELAY_FASTEST); }
+  @Override protected void onResume() { super.onResume(); web.onResume(); inmersivo(); if (giro != null) sensores.registerListener(this, giro, 5000); }
   @Override protected void onPause() { sensores.unregisterListener(this); web.onPause(); super.onPause(); }
   @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
   @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) inmersivo(); }
@@ -81,7 +84,7 @@ public class Principal extends Activity implements SensorEventListener {
   private void inmersivo() { web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION); }
 
   @SuppressWarnings("deprecation")
-  @Override public void onSensorChanged(SensorEvent e) { SensorManager.getQuaternionFromVector(q, e.values); angulo = getWindowManager().getDefaultDisplay().getRotation() * 90; pose = q[1] + "," + q[2] + "," + q[3] + "," + q[0]; }
+  @Override public void onSensorChanged(SensorEvent e) { SensorManager.getQuaternionFromVector(q, e.values); if (++nGiro % 60 == 1) angulo = getWindowManager().getDefaultDisplay().getRotation() * 90; pose = q[1] + "," + q[2] + "," + q[3] + "," + q[0]; }
   @Override public void onAccuracyChanged(Sensor s, int a) { }
 
   private static boolean esMando(int f) { return (f & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (f & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK; }
@@ -89,7 +92,7 @@ public class Principal extends Activity implements SensorEventListener {
 
   @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
     if (!e.isFromSource(InputDevice.SOURCE_JOYSTICK) || e.getActionMasked() != MotionEvent.ACTION_MOVE) return super.dispatchGenericMotionEvent(e);
-    InputDevice d = e.getDevice(); mando = e.getDeviceId();
+    InputDevice d = e.getDevice(); if (mando != e.getDeviceId()) { mando = e.getDeviceId(); revisar = 0; }
     synchronized (botones) {
       ejes[0] = e.getAxisValue(MotionEvent.AXIS_X); ejes[1] = e.getAxisValue(MotionEvent.AXIS_Y);
       boolean lt = tiene(d, MotionEvent.AXIS_LTRIGGER), freno = tiene(d, MotionEvent.AXIS_BRAKE), z = tiene(d, MotionEvent.AXIS_Z);
@@ -102,7 +105,7 @@ public class Principal extends Activity implements SensorEventListener {
       } else if (gatRx) { botones[6] = gatillo(d, e, MotionEvent.AXIS_RX); botones[7] = gatillo(d, e, MotionEvent.AXIS_RY); }
       if (tiene(d, MotionEvent.AXIS_HAT_X)) { float hx = e.getAxisValue(MotionEvent.AXIS_HAT_X), hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y); botones[12] = hy < -.5f ? 1 : 0; botones[13] = hy > .5f ? 1 : 0; botones[14] = hx < -.5f ? 1 : 0; botones[15] = hx > .5f ? 1 : 0; }
     }
-    return true;
+    cambio = true; return true;
   }
   private static float gatillo(InputDevice d, MotionEvent e, int eje) { InputDevice.MotionRange r = d.getMotionRange(eje); return (e.getAxisValue(eje) - r.getMin()) / Math.max(r.getRange(), .001f); }
 
@@ -119,7 +122,7 @@ public class Principal extends Activity implements SensorEventListener {
     InputDevice d = e.getDevice(); int k = e.getKeyCode();
     if (d != null && esMando(d.getSources())) {
       int i = boton(k); boolean abajo = e.getAction() == KeyEvent.ACTION_DOWN;
-      if (i >= 0) { mando = e.getDeviceId(); boolean analogico = (i == 6 || i == 7) && (tiene(d, MotionEvent.AXIS_LTRIGGER) || tiene(d, MotionEvent.AXIS_BRAKE) || tiene(d, MotionEvent.AXIS_RX)); if (!analogico) synchronized (botones) { botones[i] = abajo ? 1 : 0; } return true; }
+      if (i >= 0) { if (mando != e.getDeviceId()) { mando = e.getDeviceId(); revisar = 0; } boolean analogico = (i == 6 || i == 7) && (tiene(d, MotionEvent.AXIS_LTRIGGER) || tiene(d, MotionEvent.AXIS_BRAKE) || tiene(d, MotionEvent.AXIS_RX)); if (!analogico) synchronized (botones) { botones[i] = abajo ? 1 : 0; } cambio = true; return true; }
       if (k == KeyEvent.KEYCODE_BACK) return true; // algunos mandos envían ATRÁS junto con B
     }
     if (k == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) web.evaluateJavascript("window.__game&&__game.back()", null); return true; }
@@ -130,11 +133,17 @@ public class Principal extends Activity implements SensorEventListener {
     @JavascriptInterface public String quat() { return pose; }
     @JavascriptInterface public int angle() { return angulo; }
     @JavascriptInterface public String pad() {
-      InputDevice d = mando < 0 ? null : InputDevice.getDevice(mando);
-      if (d == null) { mando = -1; for (int id : InputDevice.getDeviceIds()) { InputDevice x = InputDevice.getDevice(id); if (x != null && !x.isVirtual() && (x.getSources() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) { mando = id; d = x; break; } } synchronized (botones) { java.util.Arrays.fill(botones, 0); java.util.Arrays.fill(ejes, 0); } }
-      if (d == null) return "";
-      StringBuilder s = new StringBuilder(160); synchronized (botones) { for (float v : ejes) s.append(String.format(Locale.US, "%.4f,", v)); for (float v : botones) s.append(String.format(Locale.US, "%.3f,", v)); } return s.append(d.getName().replace(',', ' ')).toString();
+      long t = android.os.SystemClock.uptimeMillis();
+      if (t > revisar) { // conexión y desconexión: una vez por segundo
+        revisar = t + 1000; InputDevice d = mando < 0 ? null : InputDevice.getDevice(mando);
+        if (d == null) { mando = -1; synchronized (botones) { java.util.Arrays.fill(botones, 0); java.util.Arrays.fill(ejes, 0); } for (int id : InputDevice.getDeviceIds()) { InputDevice x = InputDevice.getDevice(id); if (x != null && !x.isVirtual() && (x.getSources() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) { mando = id; d = x; break; } } }
+        String n = d == null ? "" : d.getName().replace(',', ' '); if (!n.equals(nombre)) nombre = n; cambio = true;
+      }
+      if (mando < 0) return "";
+      if (cambio) { cambio = false; StringBuilder s = new StringBuilder(160); synchronized (botones) { for (float v : ejes) s.append(Math.round(v * 10000) / 10000f).append(','); for (float v : botones) s.append(Math.round(v * 1000) / 1000f).append(','); } estado = s.append(nombre).toString(); }
+      return estado;
     }
+    private String nombre = "";
     @JavascriptInterface public void rumble(double fuerza, int ms) {
       InputDevice d = mando < 0 ? null : InputDevice.getDevice(mando); if (d == null) return; Vibrator v = d.getVibrator(); int a = (int) Math.round(Math.max(0, Math.min(1, fuerza)) * 255);
       if (v != null && v.hasVibrator() && a > 0) v.vibrate(VibrationEffect.createOneShot(Math.max(1, Math.min(ms, 1000)), v.hasAmplitudeControl() ? a : VibrationEffect.DEFAULT_AMPLITUDE));

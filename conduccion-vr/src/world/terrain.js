@@ -1,6 +1,6 @@
 // Carretera, terreno, túneles, puentes, vallas y señalización.
 import * as THREE from 'three';
-import { fx, G } from '../core/fx.js';
+import { fx, surf, G } from '../core/fx.js';
 import { Q } from '../core/settings.js';
 import { noise, ridged, smooth, lerp, rng } from '../core/math.js';
 const geo = (pos, idx, at = {}) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); for (const k in at) g.setAttribute(k, new THREE.Float32BufferAttribute(at[k][0], at[k][1])); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere(); return g; };
@@ -9,7 +9,7 @@ export async function buildTerrain(track, as, group) {
   const t = track, N = t.n, h = t.half, q = Q(), city = t.city, SEG = 100; // muestras por tramo (200 m)
   const T = Object.fromEntries(await Promise.all(['asphalt', 'grass', 'forest', 'rock', 'concrete', 'gravel', ...(city ? ['pave'] : ['cliff'])].map(async n => [n, await as.pbr(n)])));
   // ---------- asfalto ----------
-  const road = new THREE.MeshStandardMaterial({ map: T.asphalt.map, normalMap: T.asphalt.nm, roughness: 1, metalness: 0 }); road.normalScale.set(.55, .55);
+  const road = surf({ map: T.asphalt.map, normalMap: T.asphalt.nm, roughness: 1, metalness: 0 }); road.normalScale.set(.55, .55);
   const wear = city ? 'abs(abs(l)-1.9)<9.?1.:0.' : '1.';
   fx(road, {
     key: 'road' + (city ? 'C' : 'M') + (q.normals ? 'n' : ''), packed: q.normals, lamps: true, uniforms: { uHalf: { value: h } }, vPars: 'attribute vec3 rd; varying vec3 vRd;', vMain: 'vRd=rd;',
@@ -28,10 +28,11 @@ export async function buildTerrain(track, as, group) {
       float low=vnoise(vec2(l*.9,s*.13))*.55+vnoise(vec2(l*.33+7.,s*.041))*.45+tr*.12; gPud=uWet*smoothstep(.62-.18*uWet,.74,low); c*=1.-.45*uWet*(1.-gPaint*.5); c*=1.-.35*gPud;
       diffuseColor.rgb=c*vec3(1.05,1.,.93);`,
     fRough: 'float roughnessFactor=mix(mix(.86,.62,gPaint),mix(.34,.04,gPud),smoothstep(.0,.5,uWet));',
+    fLite: 'if(uWet>.05){ vec3 vw=normalize(vFogW); float F=.03+.97*pow(1.-clamp(-vw.y,0.,1.),5.); reflectedLight.indirectSpecular+=uSkyCol*1.05*F*uWet*(.35+.65*gPud); vec3 hr=reflect(vw,vec3(0.,1.,0.)); reflectedLight.indirectSpecular+=uSunCol*pow(max(dot(hr,uSunDir),0.),180.)*uWet*(.3+gPud); }',
     fNormal: q.normals ? 'vec3 pn=texture2D(normalMap,vNormalMapUv).xyz; vec2 px=(pn.xy*2.-1.)*normalScale*(1.-gPud)*(1.-.6*uWet); float rp=gPud*smoothstep(.75,1.,uWet); if(rp>0.){ vec2 g=vRd.xy*5.; vec2 ip=floor(g); float a=hash12(ip+floor(uTime*1.7)); vec2 o=fract(g)-.5; float d=length(o),r=fract(uTime*1.7)*.5; px+=normalize(o+1e-4)*sin((d-r)*60.)*smoothstep(.09,0.,abs(d-r))*(.5-r)*rp*step(.45,a); } normal=normalize(tbn*vec3(px,1.));' : undefined,
   });
-  const pave = new THREE.MeshStandardMaterial({ map: T.concrete.map, normalMap: T.concrete.nm, roughness: 1 }); pave.normalScale.set(.5, .5); fx(pave, { key: 'conc', packed: true, lamps: true, fRough: 'float roughnessFactor=mix(.85,.45,uWet); diffuseColor.rgb*=mix(1.,.62,uWet);' });
-  const metal = new THREE.MeshStandardMaterial({ color: 0x9a9fa3, metalness: .85, roughness: .42, side: THREE.DoubleSide }); fx(metal, { key: 'rail', lamps: true });
+  const pave = surf({ map: T.concrete.map, normalMap: T.concrete.nm, roughness: 1 }); pave.normalScale.set(.5, .5); fx(pave, { key: 'conc', packed: true, lamps: true, fRough: 'float roughnessFactor=mix(.85,.45,uWet); diffuseColor.rgb*=mix(1.,.62,uWet);' });
+  const metal = surf({ color: 0x9a9fa3, metalness: .85, roughness: .42, side: THREE.DoubleSide }); fx(metal, { key: 'rail', lamps: true });
   const nl = 8;
   const secs = []; for (let a = 0; a < N; a += SEG) secs.push([a, Math.min(a + SEG, N)]);
   const at = (i, lat) => { const j = t.w(i); return [t.x[j] - t.tz[j] * lat, t.z[j] + t.tx[j] * lat, j]; };
@@ -41,7 +42,7 @@ export async function buildTerrain(track, as, group) {
     const m = new THREE.Mesh(geo(P, I, { rd: [R, 3], uv: [U, 2] }), road); m.receiveShadow = true; m.renderOrder = 5; group.add(m);
   }
   // ---------- terreno ----------
-  const ground = new THREE.MeshStandardMaterial({ map: T.grass.map, normalMap: T.rock.nm, roughness: 1 }); ground.normalScale.set(.8, .8);
+  const ground = surf({ map: T.grass.map, normalMap: T.rock.nm, roughness: 1 }); ground.normalScale.set(.8, .8);
   fx(ground, {
     key: 'gnd' + (city ? 'C' : 'M') + (q.normals ? 'n' : ''), world: true, lamps: true, uniforms: { tForest: { value: T.forest.map }, tRock: { value: (T.cliff || T.rock).map }, tRock2: { value: T.rock.map }, tGravel: { value: city ? T.pave.map : T.gravel.map }, uFir: { value: t.c.fir > 1 ? .55 : .12 } },
     vPars: 'attribute vec2 gd; varying vec2 vGd; varying vec3 vWN;', vMain: 'vGd=gd; vWN=normal;', fPars: 'varying vec2 vGd; varying vec3 vWN; uniform sampler2D tForest,tRock,tRock2,tGravel; uniform float uFir; float gRock; vec2 gUv;',
@@ -50,7 +51,7 @@ export async function buildTerrain(track, as, group) {
       vec3 wn=normalize(vWN); float sl=1.-wn.y; float n1=vnoise(vWP.xz*.021),n2=vnoise(vWP.xz*.13); vec2 u=vWP.xz;
       vec3 g=texture2D(map,u*.17).rgb; vec3 g2=texture2D(map,u*.023+.4).rgb; g=g*mix(.7,1.25,n2)*(.55+g2*1.7); g*=mix(vec3(.96,1.06,.58),vec3(.66,.98,.58),n1);
       float fo=smoothstep(.45,.62,n1*.6+n2*.4+uFir*.35-.05); vec3 f=texture2D(tForest,u*.21).rgb*vec3(.66,.64,.47); g=mix(g,f,fo*.8);
-      float along=abs(wn.x)>abs(wn.z)?vWP.z:vWP.x; vec2 ru=vec2(along,vWP.y)*.09; vec3 rk=texture2D(tRock,ru).rgb*.62*mix(.75,1.15,n2); vec3 r2=texture2D(tRock2,u*.035).rgb*.8; float d=length(vFogW); rk=mix(rk,r2,smoothstep(120.,420.,d));
+      float along=abs(wn.x)>abs(wn.z)?vWP.z:vWP.x; vec2 ru=vec2(along,vWP.y)*.09; vec3 rk=texture2D(tRock,ru).rgb*.62*mix(.75,1.15,n2); ${q.lite ? '' : 'vec3 r2=texture2D(tRock2,u*.035).rgb*.8; float d=length(vFogW); rk=mix(rk,r2,smoothstep(120.,420.,d));'}
       gRock=smoothstep(.20,.36,sl+(n2-.5)*.14); vec3 c=mix(g,rk,gRock); float sn=smoothstep(210.,300.,vWP.y+n1*70.)*smoothstep(.62,.35,sl); c=mix(c,vec3(.80,.84,.9),sn);
       float gv=smoothstep(2.6,.7,vGd.x+(n2-.5)*1.4); c=mix(c,texture2D(tGravel,u*.33).rgb*.72,gv*(1.-gRock)); c*=mix(1.,.62,uWet); gUv=mix(u*.17,ru*1.5,step(.5,gRock)); diffuseColor.rgb=c;`,
     fRough: 'float roughnessFactor=mix(.96,.55,uWet*.8);',
@@ -88,7 +89,7 @@ export async function buildTerrain(track, as, group) {
   // túnel
   const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 3.9, 2.4) }); fx(lampMat, { key: 'emi' });
   for (const [a, b] of t.tunR) {
-    const wt = h + 1.35, tun = new THREE.MeshStandardMaterial({ map: T.concrete.map, normalMap: T.concrete.nm, roughness: .8, side: THREE.DoubleSide }); tun.normalScale.set(.8, .8);
+    const wt = h + 1.35, tun = surf({ map: T.concrete.map, normalMap: T.concrete.nm, roughness: .8, side: THREE.DoubleSide }); tun.normalScale.set(.8, .8);
     const lampG = `float ls=vTs.x; float ph=(fract(ls/12.)-.5)*12.; vec3 lp=vec3(1.,.74,.44); float lh=1./(1.+ph*ph*.028+pow(max(5.2-vTs.y,0.),2.)*.05);`;
     fx(tun, { key: 'tun' + h, packed: true, vPars: 'attribute vec2 ts; varying vec2 vTs;', vMain: 'vTs=ts;', fPars: 'varying vec2 vTs; uniform vec2 uTR;', uniforms: { uTR: { value: new THREE.Vector2(a * t.ds, b * t.ds) } }, fRough: 'float roughnessFactor=.55; if(vTs.y<1.3&&vTs.y>.2) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.60,.52),.55);',
       fLights: `float edge=smoothstep(22.,0.,min(vTs.x-uTR.x,uTR.y-vTs.x)); reflectedLight.directDiffuse*=0.; reflectedLight.directSpecular*=0.; reflectedLight.indirectDiffuse*=.03+edge*.5; reflectedLight.indirectSpecular*=.04+edge*.3; ${lampG} reflectedLight.indirectDiffuse+=material.diffuseColor*lp*lh*.85;` });
@@ -100,7 +101,7 @@ export async function buildTerrain(track, as, group) {
   }
   // el asfalto dentro del túnel: luz de lámparas y sin cielo
   if (t.tunR.length) { const R = t.tunR.map(r => r.map(i => i * t.ds)); const m = road.onBeforeCompile; road.onBeforeCompile = s => { m(s); s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', `{ float ts=vRd.y; float in0=${R.map(r => `smoothstep(${r[0].toFixed(1)},${(r[0] + 3).toFixed(1)},ts)*smoothstep(${r[1].toFixed(1)},${(r[1] - 3).toFixed(1)},ts)`).join('+')}; float edge=${R.map(r => `smoothstep(24.,0.,min(ts-${r[0].toFixed(1)},${r[1].toFixed(1)}-ts))`).join('+')}; float ph=(fract(ts/12.)-.5)*12.; float a=in0; reflectedLight.directDiffuse*=1.-a; reflectedLight.directSpecular*=1.-a; reflectedLight.indirectDiffuse*=mix(1.,.04+edge*.5,a); reflectedLight.indirectSpecular*=mix(1.,.05+edge*.4,a); reflectedLight.indirectDiffuse+=a*material.diffuseColor*vec3(1.,.74,.44)*.8/(1.+ph*ph*.03+vRd.x*vRd.x*.02);
-      vec3 vw=normalize(vFogW); vec3 rf=reflect(vw,vec3(0.,1.,0.)); float sp=pow(max(0.,1.-abs(vRd.x)/(1.2+gPud*2.+abs(vw.y)*8.)),2.)*pow(1.-abs(vw.y),4.); reflectedLight.indirectSpecular+=a*vec3(1.,.74,.44)*sp*.35*(1.-material.roughness*.8); }\n#include <aomap_fragment>`); }; const k0 = road.customProgramCacheKey(); road.customProgramCacheKey = () => k0 + JSON.stringify(R); }
+      vec3 vw=normalize(vFogW); vec3 rf=reflect(vw,vec3(0.,1.,0.)); float sp=pow(max(0.,1.-abs(vRd.x)/(1.2+gPud*2.+abs(vw.y)*8.)),2.)*pow(1.-abs(vw.y),4.); reflectedLight.indirectSpecular+=a*vec3(1.,.74,.44)*sp*.35*(1.-roughnessFactor*.8); }\n#include <aomap_fragment>`); }; const k0 = road.customProgramCacheKey(); road.customProgramCacheKey = () => k0 + JSON.stringify(R); }
   signs(t, group, at, metal, city);
   return { T, road, ground, pave, metal };
 }
@@ -110,7 +111,7 @@ function signs(t, group, at, metal, city) {
   const lim = n => () => { g.fillStyle = '#f2f2f0'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#b3131b'; g.lineWidth = 24; g.beginPath(); g.arc(128, 116, 88, 0, 7); g.stroke(); g.fillStyle = '#111'; g.font = '700 96px Saira,sans-serif'; g.fillText(n, 128, 112); g.font = '600 30px Saira,sans-serif'; g.fillText('km/h', 128, 158); g.fillText('MÁXIMA', 128, 234); };
   const curve = d => () => { g.fillStyle = '#e8b400'; g.save(); g.translate(128, 128); g.rotate(Math.PI / 4); g.fillRect(-88, -88, 176, 176); g.strokeStyle = '#111'; g.lineWidth = 5; g.strokeRect(-80, -80, 160, 160); g.restore(); g.lineWidth = 18; g.strokeStyle = '#111'; g.beginPath(); g.moveTo(128 - d * 18, 190); g.lineTo(128 - d * 18, 130); g.quadraticCurveTo(128 - d * 18, 96, 128 + d * 20, 84); g.stroke(); g.beginPath(); g.moveTo(128 + d * 52, 74); g.lineTo(128 + d * 14, 62); g.lineTo(128 + d * 24, 104); g.fillStyle = '#111'; g.fill(); };
   cell(0, chev(1)); cell(1, chev(-1)); cell(2, lim(60)); cell(3, lim(90)); cell(4, curve(1)); cell(5, curve(-1)); cell(6, lim(50)); cell(7, () => { g.fillStyle = '#0b5a34'; g.fillRect(0, 48, 256, 160); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 6; g.strokeRect(8, 56, 240, 144); g.font = '600 38px Saira,sans-serif'; g.fillText(t.city ? 'CENTRO' : 'MIRADOR', 128, 104); g.font = '500 34px Saira,sans-serif'; g.fillText('2 km', 128, 156); });
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: .5, roughness: .5, side: THREE.DoubleSide }); fx(mat, { key: 'sign', lamps: true });
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const mat = surf({ map: tex, alphaTest: .5, roughness: .5, side: THREE.DoubleSide }); fx(mat, { key: 'sign', lamps: true });
   const P = [], U = [], I = [], poles = []; const put = (i, lat, type, size, y, sg) => { const [x, z, j] = at(i, lat); if (t.tun[j] || t.bri[j]) return; const f = sg, tx = t.tx[j] * f, tz = t.tz[j] * f, rx = -tz, rz = tx, gy = Math.max(t.height(x, z, {}, j), t.y[j] - 1.5), n = P.length / 3, u = (type % 4) / 4, v = 1 - (type >> 2) / 2; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x + rx * a * size / 2, gy + y + b * size / 2, z + rz * a * size / 2); U.push(u + (a + 1) / 8, v - .5 + (b + 1) / 4); } I.push(n, n + 1, n + 2, n, n + 2, n + 3); poles.push([x + tx * .05, gy, z + tz * .05, y + size * .3]); };
   const N = t.n; let last = -999; if (!city) for (let i = 0; i < N; i += 4) { const k = t.k[i], ks = Math.max(...[10, 20, 30].map(q => Math.abs(t.k[t.w(i + q)]))); if (Math.abs(k) > .0078) for (const f of [1, -1]) put(i, -Math.sign(k) * (t.half + 2.6), (f > 0) === (k > 0) ? 0 : 1, .62, 1.25, f); if (ks > .0075 && Math.abs(k) < .005 && i - last > 90) { last = i; const s = Math.sign(t.k[t.w(i + 25)]); put(i, t.half + 2.4, s > 0 ? 4 : 5, 1.0, 2.1, 1); put(i + 12, t.half + 2.4, 2, .85, 2.1, 1); } }
   for (let i = 60; i < N; i += 420) { put(i, t.half + 2.4, city ? 6 : 3, .85, 2.3, 1); put(i + 90, -(t.half + 2.4), 7, 1.5, 2.6, -1); }
