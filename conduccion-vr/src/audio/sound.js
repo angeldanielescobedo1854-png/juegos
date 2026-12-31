@@ -32,6 +32,8 @@ export class Sound {
     if ((this.ld || 0) > .55 && load < .3 && k > .45) { this.pop = t + .9; if (id === 'tt') this.puff(3400, 1.2, .16, .34); } this.ld = load + ((this.ld || 0) - load) * .8;
     if (t < (this.pop || 0) && load < .2 && Math.random() < .13) this.puff(180 + Math.random() * 260, 1.1, (ext ? .8 : .45) * (.4 + Math.random() * .6), .05 + Math.random() * .06);
   }
+  /** Tono de muestra al ajustar el volumen: va directo a la salida porque en los menús el resto está en silencio. */
+  sample(v) { const c = this.c; if (!c || v <= 0) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.frequency.value = 660; g.gain.setValueAtTime(.35 * v, t); g.gain.exponentialRampToValueAtTime(.0008, t + .16); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + .18); }
   vol(v) { this.master?.gain.setTargetAtTime(v, this.c.currentTime, .05); }
   pause(p) { if (this.c) p ? this.c.suspend() : this.c.resume(); }
   // ---------- choques: síntesis modal con posición 3D respecto a la cabeza del conductor ----------
