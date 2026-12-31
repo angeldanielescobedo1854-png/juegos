@@ -6,7 +6,10 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.InputDevice;
@@ -40,6 +43,35 @@ public class Principal extends Activity implements SensorEventListener {
   private String estado = "";
   private long revisar;
   private volatile int angulo = 90;
+  // giro del mando (Android 12+): gravedad medida por el acelerómetro del propio mando
+  private volatile float[] inclinacion = null;
+  private volatile boolean activo;
+  private SensorManager sensoresMando;
+  private int idGiro = -1;
+  private SensorEventListener oyente;
+
+  /** Conecta el sensor de movimiento del mando en uso (o el de otro dispositivo suyo) y suelta el anterior. */
+  private synchronized void giroMando(int id) {
+    if (Build.VERSION.SDK_INT < 31) return;
+    int hallado = -1; Sensor acel = null; SensorManager sm = null;
+    if (activo && id >= 0) {
+      int[] todos = InputDevice.getDeviceIds(), orden = new int[todos.length + 1]; orden[0] = id; System.arraycopy(todos, 0, orden, 1, todos.length);
+      for (int i : orden) {
+        InputDevice d = InputDevice.getDevice(i); if (d == null || d.isVirtual() || !d.isExternal() && i != id) continue;
+        SensorManager m = d.getSensorManager(); Sensor a = m == null ? null : m.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (a != null) { hallado = i; acel = a; sm = m; break; }
+      }
+    }
+    if (hallado == idGiro) return;
+    if (sensoresMando != null) { sensoresMando.unregisterListener(oyente); sensoresMando = null; }
+    inclinacion = null; idGiro = -1; if (acel == null) return;
+    oyente = new OyenteMando();
+    if (sm.registerListener(oyente, acel, SensorManager.SENSOR_DELAY_GAME, new Handler(Looper.getMainLooper()))) { sensoresMando = sm; idGiro = hallado; }
+  }
+  private class OyenteMando implements SensorEventListener {
+    @Override public void onSensorChanged(SensorEvent e) { if (this == oyente) inclinacion = new float[] { e.values[0], e.values[1], e.values[2] }; }
+    @Override public void onAccuracyChanged(Sensor s, int a) { }
+  }
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -72,12 +104,12 @@ public class Principal extends Activity implements SensorEventListener {
 
   private static String tipo(String p) {
     if (p.endsWith(".html")) return "text/html"; if (p.endsWith(".js")) return "text/javascript"; if (p.endsWith(".json")) return "application/json";
-    if (p.endsWith(".webp")) return "image/webp"; if (p.endsWith(".jpg")) return "image/jpeg"; if (p.endsWith(".woff2")) return "font/woff2"; if (p.endsWith(".glb")) return "model/gltf-binary";
+    if (p.endsWith(".webp")) return "image/webp"; if (p.endsWith(".jpg")) return "image/jpeg"; if (p.endsWith(".woff2")) return "font/woff2"; if (p.endsWith(".glb")) return "model/gltf-binary"; if (p.endsWith(".mp3")) return "audio/mpeg";
     return "application/octet-stream";
   }
 
-  @Override protected void onResume() { super.onResume(); web.onResume(); inmersivo(); if (giro != null) sensores.registerListener(this, giro, 5000); }
-  @Override protected void onPause() { sensores.unregisterListener(this); web.onPause(); super.onPause(); }
+  @Override protected void onResume() { super.onResume(); activo = true; revisar = 0; web.onResume(); inmersivo(); if (giro != null) sensores.registerListener(this, giro, 5000); }
+  @Override protected void onPause() { activo = false; giroMando(-1); sensores.unregisterListener(this); web.onPause(); super.onPause(); }
   @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
   @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) inmersivo(); }
   @SuppressWarnings("deprecation")
@@ -137,13 +169,15 @@ public class Principal extends Activity implements SensorEventListener {
       if (t > revisar) { // conexión y desconexión: una vez por segundo
         revisar = t + 1000; InputDevice d = mando < 0 ? null : InputDevice.getDevice(mando);
         if (d == null) { mando = -1; synchronized (botones) { java.util.Arrays.fill(botones, 0); java.util.Arrays.fill(ejes, 0); } for (int id : InputDevice.getDeviceIds()) { InputDevice x = InputDevice.getDevice(id); if (x != null && !x.isVirtual() && (x.getSources() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) { mando = id; d = x; break; } } }
-        String n = d == null ? "" : d.getName().replace(',', ' '); if (!n.equals(nombre)) nombre = n; cambio = true;
+        String n = d == null ? "" : d.getName().replace(',', ' '); if (!n.equals(nombre)) nombre = n; cambio = true; giroMando(mando);
       }
       if (mando < 0) return "";
       if (cambio) { cambio = false; StringBuilder s = new StringBuilder(160); synchronized (botones) { for (float v : ejes) s.append(Math.round(v * 10000) / 10000f).append(','); for (float v : botones) s.append(Math.round(v * 1000) / 1000f).append(','); } estado = s.append(nombre).toString(); }
       return estado;
     }
     private String nombre = "";
+    /** Aceleración del mando "x,y,z" en m/s²; vacío si el mando no tiene sensor o Android es anterior a 12. */
+    @JavascriptInterface public String tilt() { float[] v = inclinacion; return v == null ? "" : v[0] + "," + v[1] + "," + v[2]; }
     @JavascriptInterface public void rumble(double fuerza, int ms) {
       InputDevice d = mando < 0 ? null : InputDevice.getDevice(mando); if (d == null) return; Vibrator v = d.getVibrator(); int a = (int) Math.round(Math.max(0, Math.min(1, fuerza)) * 255);
       if (v != null && v.hasVibrator() && a > 0) v.vibrate(VibrationEffect.createOneShot(Math.max(1, Math.min(ms, 1000)), v.hasAmplitudeControl() ? a : VibrationEffect.DEFAULT_AMPLITUDE));

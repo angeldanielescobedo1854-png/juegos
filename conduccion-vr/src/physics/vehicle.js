@@ -3,8 +3,8 @@
 import { clamp, lerp, damp, noise, smooth } from '../core/math.js';
 export const SURF = { asfalto: { mu: 1.08, wet: .74, roll: .012, bump: 0 }, grava: { mu: .66, wet: .55, roll: .05, bump: .012 }, pasto: { mu: .52, wet: .36, roll: .085, bump: .022 }, acera: { mu: .95, wet: .66, roll: .015, bump: .003 } };
 export const SPECS = {
-  ferrari: { name: 'Italia V8', mass: 1480, inertia: [1900, 2150, 520], cg: .44, com: .375, wb: [-1.53, 1.12], tw: [.835, .815], r: .358, k: [62000, 74000], c: [5200, 6000], arb: [22000, 15000], rest: .17, torque: [[0, 180], [1000, 290], [3000, 440], [4500, 490], [6000, 540], [7500, 500], [8600, 440], [9200, 200]], idle: 950, red: 9000, gears: [3.08, 2.19, 1.63, 1.29, 1.03, .84, .69], fd: 4.44, rev: 2.9, drive: [0, 1], brake: 5200, bias: .6, cda: .68, df: .9, lock: .56, mu: 1.06, fuel: 86, box: [.95, .62, 2.24] },
-  concept: { name: 'Concept GT', mass: 1310, inertia: [1700, 1980, 470], cg: .42, com: .05, wb: [-1.54, 1.265], tw: [.97, .985], r: .385, k: [58000, 66000], c: [5000, 5600], arb: [24000, 14000], rest: .16, torque: [[0, 320], [1000, 480], [2500, 610], [5000, 640], [6500, 580], [7600, 500], [8200, 200]], idle: 850, red: 7900, gears: [3.2, 2.12, 1.52, 1.16, .92, .74, .6], fd: 3.9, rev: 3, drive: [.35, .65], brake: 5600, bias: .58, cda: .60, df: 1.3, lock: .54, mu: 1.12, fuel: 70, box: [1.12, .58, 2.1] },
+  ferrari: { name: 'Italia V8', snd: 'v8', mass: 1480, inertia: [1900, 2150, 520], cg: .44, com: .375, wb: [-1.53, 1.12], tw: [.835, .815], r: .358, k: [62000, 74000], c: [5200, 6000], arb: [22000, 15000], rest: .17, torque: [[0, 180], [1000, 290], [3000, 440], [4500, 490], [6000, 540], [7500, 500], [8600, 440], [9200, 200]], idle: 950, red: 9000, gears: [3.08, 2.19, 1.63, 1.29, 1.03, .84, .69], fd: 4.44, rev: 2.9, drive: [0, 1], brake: 5200, bias: .6, cda: .68, df: .9, lock: .56, mu: 1.06, fuel: 86, box: [.95, .62, 2.24] },
+  concept: { name: 'Concept GT', snd: 'tt', mass: 1310, inertia: [1700, 1980, 470], cg: .42, com: .05, wb: [-1.54, 1.265], tw: [.97, .985], r: .385, k: [58000, 66000], c: [5000, 5600], arb: [24000, 14000], rest: .16, torque: [[0, 320], [1000, 480], [2500, 610], [5000, 640], [6500, 580], [7600, 500], [8200, 200]], idle: 850, red: 7900, gears: [3.2, 2.12, 1.52, 1.16, .92, .74, .6], fd: 3.9, rev: 3, drive: [.35, .65], brake: 5600, bias: .58, cda: .60, df: 1.3, lock: .54, mu: 1.12, fuel: 70, box: [1.12, .58, 2.1] },
 };
 const G = 9.81, H = 1 / 240, curve = (t, x) => { for (let i = 1; i < t.length; i++) if (x <= t[i][0]) return lerp(t[i - 1][1], t[i][1], (x - t[i - 1][0]) / (t[i][0] - t[i - 1][0])); return 0; };
 const TB = 1.65, TC = 1.45, PK = 1; const magic = s => Math.sin(TC * Math.atan(TB * s)) / PK;
@@ -38,6 +38,14 @@ export class Vehicle {
     if (n) { const T = n * H, m = this.m, a = [0, 1, 2].map(i => (this.v[i] - g0[i]) / T); for (let c = 0; c < 3; c++) this.g[c] = damp(this.g[c], clamp((a[0] * m[c] + a[1] * m[c + 3] + a[2] * m[c + 6]) / G, -3, 3), 9, dt); }
     this.time += dt; this.dist += v * dt; this.fuel = Math.max(0, this.fuel - (this.on ? (.00025 + this.thr * this.rpm / sp.red * .0085) * dt : 0));
   }
+  /** Un solo pedal para frenar y dar reversa: ya detenido, mantener el freno engrana R; en R, el freno impulsa hacia atrás y el acelerador detiene. */
+  pedals(I, dt) {
+    let t = I.throttle, b = I.brake; const still = Math.abs(this.speed) < .7;
+    if (this.gear > 0) { this.revT = b > .08 && t < .05 && still ? (this.revT || 0) + dt : 0; if (this.revT > .22) this.toGear(-1); }
+    else if (t > .05 && b < .05 && this.speed > -.7) this.toGear(1);
+    return this.gear < 0 ? { ...I, throttle: this.speed > 1.5 ? 0 : b, brake: this.speed > 1.5 ? b : t } : I;
+  }
+  toGear(g) { this.gear = g; this.shiftT = .16; this.hold = .7; this.revT = 0; this.shifted = g; }
   ratio() { const s = this.sp; return (this.gear < 0 ? -s.rev : this.gear === 0 ? 0 : s.gears[this.gear - 1]) * s.fd; }
   gearbox(dt) {
     const s = this.sp; this.shiftT = Math.max(0, this.shiftT - dt); this.hold = Math.max(0, (this.hold || 0) - dt); if (this.manual || this.gear < 1 || this.shiftT > 0 || this.hold > 0) return;

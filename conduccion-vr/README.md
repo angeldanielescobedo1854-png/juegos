@@ -11,7 +11,8 @@ BT=<build-tools> PLAT=<android.jar> sh android/construir.sh   # APK
 
 | Control | Acción |
 |---|---|
-| LT / RT | Acelerar / frenar (analógicos) |
+| RT / LT | Acelerar / frenar (analógicos); detenido, mantener LT da reversa |
+| Girar el mando | Volante, con el sensor de movimiento del mando (app Android, Android 12 o posterior) |
 | Stick izquierdo / derecho | Dirección / mirar |
 | A, B, X, Y | Freno de mano, cámara, motor, tablero |
 | LB / RB | Reversa y directa, o cambios en manual |

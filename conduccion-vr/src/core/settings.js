@@ -3,8 +3,8 @@ const KEY = 'conduccion-vr:1';
 export const DEFAULTS = {
   car: 'ferrari', color: 0, scenario: 'montana', sky: 'atardecer', cycle: false, traffic: 4, assists: 1, manual: false,
   vr: { stereo: true, ipd: 63, lensSep: 0, vShift: 0, zoom: 1, converge: 0, k: 1, chroma: true, smooth: 0.35, headAmp: 1, brightness: 1 },
-  pad: { swapTriggers: false, deadzone: 0.08, steerGain: 1, linearity: 1.6, vibration: true, map: null },
-  quality: 'media', ver: 2, res: 1, dynamicRes: true, volume: 0.8,
+  pad: { tilt: true, tiltMax: 45, tiltInv: false, tiltZero: 0, swapTriggers: false, deadzone: 0.08, steerGain: 1, linearity: 1.6, vibration: true, map: null },
+  quality: 'media', ver: 3, res: 1, dynamicRes: true, volume: 0.8,
 };
 // lite: sombreado ligero (difuso + ambiente del cielo), cabina recortada y sin sombras dinámicas
 export const QUALITY = {
@@ -14,8 +14,8 @@ export const QUALITY = {
   ultra: { name: 'Ultra', lite: false, scale: 1.0,  dpr: 3,   msaa: 4, shadow: 1536, texMax: 1024, aniso: 8, treeNear: 60, treeFar: 760, trees: 4200, grass: 3200, mirrorEvery: 2, mirrorSize: 512, bloom: true,  rain: 1400, normals: true },
 };
 const merge = (a, b) => { const o = { ...a }; for (const k in b) if (k in a) o[k] = a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) ? merge(a[k], b[k] || {}) : b[k]; return o; };
-// los niveles cambiaron en la versión 2: quien venga de la anterior empieza en Media
-const old = () => { const o = JSON.parse(localStorage.getItem(KEY)) || {}; if (o.ver !== 2) { if (o.quality !== 'baja') delete o.quality; delete o.ver; } return o; };
+// v2: niveles de calidad nuevos (se empieza en Media). v3: RT acelera y LT frena, se descarta la asignación anterior
+const old = () => { const o = JSON.parse(localStorage.getItem(KEY)) || {}; if (!(o.ver >= 2) && o.quality !== 'baja') delete o.quality; if (!(o.ver >= 3)) { if (o.pad) { delete o.pad.map; delete o.pad.swapTriggers; } delete o.ver; } return o; };
 export const S = (() => { try { return merge(DEFAULTS, old()); } catch { return merge(DEFAULTS, {}); } })();
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* sin almacenamiento */ } };
 export const Q = () => QUALITY[S.quality] || QUALITY.media;
