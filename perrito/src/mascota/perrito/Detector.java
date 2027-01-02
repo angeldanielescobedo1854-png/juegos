@@ -1,16 +1,47 @@
 package com.mascota.perrito;
 
 import android.accessibilityservice.AccessibilityService;
+import android.annotation.TargetApi;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.hardware.HardwareBuffer;
+import android.view.Display;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
-/** Solo mira si el teclado está abierto y si estás en el inicio. No lee texto. */
+/** Mira si el teclado está abierto y, al tocar "Preguntar", toma una captura. */
 public class Detector extends AccessibilityService {
     static Detector instance;
     private long lastAction;
+
+    interface Shot {
+        void done(Bitmap screen);
+    }
+
+    /** Una sola captura, solo cuando se toca "Preguntar". */
+    @TargetApi(30)
+    void capture(final Shot shot) {
+        takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
+            @Override
+            public void onSuccess(ScreenshotResult result) {
+                Bitmap screen = null;
+                try (HardwareBuffer buffer = result.getHardwareBuffer()) {
+                    Bitmap hardware = Bitmap.wrapHardwareBuffer(buffer, result.getColorSpace());
+                    if (hardware != null) {
+                        screen = hardware.copy(Bitmap.Config.ARGB_8888, false);
+                    }
+                }
+                shot.done(screen);
+            }
+
+            @Override
+            public void onFailure(int errorCode) {
+                shot.done(null);
+            }
+        });
+    }
 
     @Override
     protected void onServiceConnected() {

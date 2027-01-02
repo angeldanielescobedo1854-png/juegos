@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="detector">Permite que el perrito sepa si el teclado está abierto y si tocaste un botón. No lee ni guarda lo que escribes.</string>
+    <string name="detector">Permite que el perrito sepa si el teclado está abierto y si tocaste un botón. Cuando eliges Preguntar, toma una captura y la envía a Google (Gemini) con tu pregunta.</string>
 </resources>

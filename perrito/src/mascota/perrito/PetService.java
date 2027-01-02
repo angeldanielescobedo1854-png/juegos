@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Insets;
 import android.graphics.Rect;
@@ -119,6 +120,59 @@ public class PetService extends Service {
     };
 
     private boolean hiddenByKeyboard;
+    private Chat chat;
+
+    private void closeChat() {
+        if (this.chat != null) {
+            this.chat.close();
+            this.chat = null;
+        }
+    }
+
+    /** Se quita un momento, toma una captura y abre la ventana de preguntas. */
+    private void lookAtScreen() {
+        closeChat();
+        final String key = getSharedPreferences("p", 0).getString("gemini", "");
+        final Detector detector = Detector.instance;
+        if (key.isEmpty()) {
+            tell("Primero guarda tu clave de Gemini en la app Perrito");
+            return;
+        }
+        if (detector == null) {
+            tell("Activa Perrito en Accesibilidad (apágalo y enciéndelo si ya estaba)");
+            return;
+        }
+        if (Build.VERSION.SDK_INT < 30) {
+            tell("Ver la pantalla necesita Android 11 o más nuevo");
+            return;
+        }
+        vanish();
+        this.handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                detector.capture(new Detector.Shot() {
+                    @Override
+                    public void done(Bitmap screen) {
+                        PetService.this.brain.show();
+                        if (screen == null) {
+                            PetService.this.tell("No pude ver la pantalla. Apaga y enciende Perrito en Accesibilidad.");
+                            return;
+                        }
+                        try {
+                            PetService.this.chat = new Chat(PetService.this, PetService.this.wm, key, screen);
+                            PetService.this.chat.open();
+                        } catch (Exception e) {
+                            PetService.this.tell("No pude abrir la ventana de preguntas");
+                        }
+                    }
+                });
+            }
+        }, 400L);
+    }
+
+    private void tell(String text) {
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+    }
 
     /** Desaparece de inmediato, sin animación. */
     private void vanishBrain() {
@@ -237,6 +291,7 @@ public class PetService extends Service {
                     PetService.this.handler.removeCallbacks(PetService.this.tick);
                     PetService.this.vanish();
                     PetService.this.hiddenByKeyboard = false;
+                    PetService.this.closeChat();
                     if ("android.intent.action.SCREEN_ON".equals(intent.getAction())) {
                         PetService.this.last = SystemClock.uptimeMillis();
                         PetService.this.handler.post(PetService.this.tick);
@@ -466,6 +521,12 @@ public class PetService extends Service {
         linearLayout.setOrientation(1);
         int i = (int) (this.density * 8.0f);
         linearLayout.setPadding(0, i, 0, i);
+        row(linearLayout, "Preguntar (ver pantalla)", new Runnable() {
+            @Override
+            public void run() {
+                PetService.this.lookAtScreen();
+            }
+        });
         item(linearLayout, "Feliz", Brain.S.Happy);
         item(linearLayout, "Triste", Brain.S.Sad);
         item(linearLayout, "Enojado", Brain.S.Angry);
@@ -569,6 +630,7 @@ public class PetService extends Service {
     @Override // android.app.Service
     public void onDestroy() {
         closeMenu();
+        closeChat();
         running = false;
         instance = null;
         this.handler.removeCallbacksAndMessages(null);
