@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detector">Permite que el perrito sepa si estás en la pantalla de inicio y si el teclado está abierto. No lee ni guarda lo que escribes.</string>
+</resources>
