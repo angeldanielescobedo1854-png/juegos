@@ -22,12 +22,11 @@ public class Detector extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         int type = event.getEventType();
-        if (type == AccessibilityEvent.TYPE_VIEW_CLICKED
-                || type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
-                || type == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
-            if (!getPackageName().contentEquals(String.valueOf(event.getPackageName()))) {
-                lastAction = SystemClock.uptimeMillis();
-            }
+        // Solo cuentan los toques del inicio; los avisos de otras apps no.
+        if ((type == AccessibilityEvent.TYPE_VIEW_CLICKED
+                || type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED)
+                && String.valueOf(event.getPackageName()).equals(homePackage())) {
+            lastAction = SystemClock.uptimeMillis();
         }
         PetService pet = PetService.instance;
         if (pet != null && keyboardOpen()) {
@@ -44,17 +43,28 @@ public class Detector extends AccessibilityService {
         return false;
     }
 
-    /** Inicio a la vista, sin teclado y sin que los toques desde "since" activaran nada. */
-    boolean emptyHome(long since) {
-        if (keyboardOpen() || lastAction >= since) {
-            return false;
-        }
+    private String homePackage() {
         ResolveInfo home = getPackageManager().resolveActivity(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
                 PackageManager.MATCH_DEFAULT_ONLY);
+        return home == null ? null : home.activityInfo.packageName;
+    }
+
+    /** null si se puede llamar al perrito; si no, el motivo. */
+    String whyNot(long since) {
+        if (keyboardOpen()) {
+            return "el teclado está abierto";
+        }
+        if (lastAction >= since) {
+            return "tocaste un ícono o botón, no un espacio vacío";
+        }
         AccessibilityNodeInfo root = getRootInActiveWindow();
-        return home != null && root != null
-                && home.activityInfo.packageName.contentEquals(String.valueOf(root.getPackageName()));
+        String front = root == null ? null : String.valueOf(root.getPackageName());
+        String home = homePackage();
+        if (home == null || !home.equals(front)) {
+            return "no detecto el inicio (inicio: " + home + ", pantalla: " + front + ")";
+        }
+        return null;
     }
 
     @Override

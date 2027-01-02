@@ -32,6 +32,7 @@ import android.view.WindowMetrics;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import com.mascota.perrito.Brain;
 import java.util.Random;
 
@@ -109,8 +110,13 @@ public class PetService extends Service {
         public void run() {
             PetService.this.outsideTaps = 0;
             Detector detector = Detector.instance;
-            if (detector != null && detector.emptyHome(PetService.this.firstTap)) {
+            String why = detector == null
+                    ? "activa Perrito en Accesibilidad (si ya está activado, apágalo y vuelve a encenderlo)"
+                    : detector.whyNot(PetService.this.firstTap);
+            if (why == null) {
                 PetService.this.brain.show();
+            } else {
+                Toast.makeText(PetService.this, "Perrito no salió: " + why, Toast.LENGTH_LONG).show();
             }
         }
     };
