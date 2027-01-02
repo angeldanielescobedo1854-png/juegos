@@ -110,16 +110,36 @@ public class PetService extends Service {
         public void run() {
             PetService.this.outsideTaps = 0;
             Detector detector = Detector.instance;
-            String why = detector == null
-                    ? "activa Perrito en Accesibilidad (si ya está activado, apágalo y vuelve a encenderlo)"
-                    : detector.whyNot(PetService.this.firstTap);
-            if (why == null) {
+            if (detector == null) {
+                Toast.makeText(PetService.this, "Activa Perrito en Accesibilidad (si ya está activado, apágalo y vuelve a encenderlo)", Toast.LENGTH_LONG).show();
+            } else if (detector.emptySpace(PetService.this.firstTap)) {
                 PetService.this.brain.show();
-            } else {
-                Toast.makeText(PetService.this, "Perrito no salió: " + why, Toast.LENGTH_LONG).show();
             }
         }
     };
+
+    private boolean hiddenByKeyboard;
+
+    /** Desaparece de inmediato, sin animación. */
+    private void vanishBrain() {
+        this.brain.quiet = true;
+        this.brain.parts.clear();
+        this.brain.go(Brain.S.Hide);
+        this.brain.sink = 1.0d;
+    }
+
+    /** Se esconde mientras se escribe y vuelve si estaba afuera. */
+    void keyboard(boolean open) {
+        if (open) {
+            if (!this.brain.quiet) {
+                this.hiddenByKeyboard = true;
+            }
+            vanish();
+        } else if (this.hiddenByKeyboard) {
+            this.hiddenByKeyboard = false;
+            this.brain.show();
+        }
+    }
 
     /** Lo quita de la pantalla al instante (al escribir o apagar la pantalla). */
     void vanish() {
@@ -130,7 +150,7 @@ public class PetService extends Service {
         this.outsideTaps = 0;
         this.dragging = false;
         this.brain.touchEnd();
-        this.brain.vanish();
+        vanishBrain();
         if (this.view != null) {
             window();
             this.view.invalidate();
@@ -175,7 +195,7 @@ public class PetService extends Service {
 
     private Notification notification() {
         ((NotificationManager) getSystemService("notification")).createNotificationChannel(new NotificationChannel(CHANNEL, "Perrito", 2));
-        return new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.icon).setContentTitle("Tu perrito está aquí").setContentText("3 toques en un espacio vacío del inicio lo llaman").setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, (Class<?>) MainActivity.class), 67108864)).addAction(new Notification.Action.Builder((Icon) null, "Mostrar / esconder", action("toggle", 1)).build()).addAction(new Notification.Action.Builder((Icon) null, "Salir", action("stop", 2)).build()).setOngoing(true).build();
+        return new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.icon).setContentTitle("Tu perrito está aquí").setContentText("3 toques en un espacio vacío lo llaman").setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, (Class<?>) MainActivity.class), 67108864)).addAction(new Notification.Action.Builder((Icon) null, "Mostrar / esconder", action("toggle", 1)).build()).addAction(new Notification.Action.Builder((Icon) null, "Salir", action("stop", 2)).build()).setOngoing(true).build();
     }
 
     private boolean create() {
@@ -208,7 +228,7 @@ public class PetService extends Service {
             }
             bounds();
             this.brain.start();
-            this.brain.vanish();
+            vanishBrain();
             instance = this;
             this.wm.addView(this.view, this.lp);
             this.screen = new BroadcastReceiver() { // from class: com.mascota.perrito.PetService.2
@@ -216,6 +236,7 @@ public class PetService extends Service {
                 public void onReceive(Context context, Intent intent) {
                     PetService.this.handler.removeCallbacks(PetService.this.tick);
                     PetService.this.vanish();
+                    PetService.this.hiddenByKeyboard = false;
                     if ("android.intent.action.SCREEN_ON".equals(intent.getAction())) {
                         PetService.this.last = SystemClock.uptimeMillis();
                         PetService.this.handler.post(PetService.this.tick);

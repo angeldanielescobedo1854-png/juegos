@@ -2,8 +2,6 @@ package com.mascota.perrito;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -22,15 +20,18 @@ public class Detector extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         int type = event.getEventType();
-        // Solo cuentan los toques del inicio; los avisos de otras apps no.
-        if ((type == AccessibilityEvent.TYPE_VIEW_CLICKED
-                || type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED)
-                && String.valueOf(event.getPackageName()).equals(homePackage())) {
-            lastAction = SystemClock.uptimeMillis();
+        // Solo cuentan los toques de la app que está a la vista.
+        if (type == AccessibilityEvent.TYPE_VIEW_CLICKED
+                || type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root != null && String.valueOf(root.getPackageName())
+                    .equals(String.valueOf(event.getPackageName()))) {
+                lastAction = SystemClock.uptimeMillis();
+            }
         }
         PetService pet = PetService.instance;
-        if (pet != null && keyboardOpen()) {
-            pet.vanish();
+        if (pet != null) {
+            pet.keyboard(keyboardOpen());
         }
     }
 
@@ -43,28 +44,9 @@ public class Detector extends AccessibilityService {
         return false;
     }
 
-    private String homePackage() {
-        ResolveInfo home = getPackageManager().resolveActivity(
-                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
-                PackageManager.MATCH_DEFAULT_ONLY);
-        return home == null ? null : home.activityInfo.packageName;
-    }
-
-    /** null si se puede llamar al perrito; si no, el motivo. */
-    String whyNot(long since) {
-        if (keyboardOpen()) {
-            return "el teclado está abierto";
-        }
-        if (lastAction >= since) {
-            return "tocaste un ícono o botón, no un espacio vacío";
-        }
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        String front = root == null ? null : String.valueOf(root.getPackageName());
-        String home = homePackage();
-        if (home == null || !home.equals(front)) {
-            return "no detecto el inicio (inicio: " + home + ", pantalla: " + front + ")";
-        }
-        return null;
+    /** Sin teclado y sin que los toques desde "since" activaran un botón o ícono. */
+    boolean emptySpace(long since) {
+        return !keyboardOpen() && lastAction < since;
     }
 
     @Override

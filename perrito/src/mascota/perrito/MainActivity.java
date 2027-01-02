@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
         linearLayout.setPadding(i, i, i, i);
         TextView textView = new TextView(this);
         textView.setTextSize(17.0f);
-        textView.setText("Tu perrito está escondido hasta que lo llames.\n\n• Tócalo para alegrarlo.\n• Acarícialo moviendo el dedo sobre él.\n• Tócalo 2 veces para abrir el menú.\n• Mantén el dedo encima para levantarlo y moverlo.\n• 3 toques en un espacio vacío de la pantalla de inicio lo llaman; 3 toques sobre él lo esconden.\n• Se esconde cuando abres el teclado.\n• Si no usas el celular por 5 minutos, se enoja.\n\nLa primera vez, permite \"Mostrar sobre otras apps\" y activa Perrito en Accesibilidad. Solo se usa para saber si estás en el inicio y si el teclado está abierto; no lee ni guarda lo que escribes.");
+        textView.setText("Tu perrito está escondido hasta que lo llames.\n\n• Tócalo para alegrarlo.\n• Acarícialo moviendo el dedo sobre él.\n• Tócalo 2 veces para abrir el menú.\n• Mantén el dedo encima para levantarlo y moverlo.\n• 3 toques en un espacio vacío, en el inicio o dentro de una app, lo llaman; 3 toques sobre él lo esconden.\n• Se esconde cuando abres el teclado.\n• Si no usas el celular por 5 minutos, se enoja.\n\nLa primera vez, permite \"Mostrar sobre otras apps\" y activa Perrito en Accesibilidad. Solo se usa para saber si el teclado está abierto y si tocaste un botón; no lee ni guarda lo que escribes.");
         linearLayout.addView(textView);
         Button button = new Button(this);
         button.setText("Sacar al perrito");
@@ -83,6 +83,6 @@ public class MainActivity extends Activity {
             return;
         }
         startForegroundService(new Intent(this, (Class<?>) PetService.class));
-        Toast.makeText(this, "Ve al inicio y toca 3 veces un espacio vacío", 1).show();
+        Toast.makeText(this, "Toca 3 veces un espacio vacío", 1).show();
     }
 }
